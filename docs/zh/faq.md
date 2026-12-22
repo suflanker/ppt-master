@@ -43,8 +43,8 @@ DOCX 转换会把内嵌图片素材抽取到配套素材目录，并写入图片
 | A4 印刷 | 印刷海报、传单 |
 
 实际画布与已注册格式完全一致时，初始化可传对应键（如 `--format xhs`）。
-其他画布应省略 `--format`；Default Generate 会把确认后的 viewBox 记录到
-`spec_lock.md`，Quick Generate 则以第一张 SVG 为画布真值。输出仍然是包含原生形状的
+其他画布应省略 `--format`；常规模式会把确认后的 viewBox 记录到
+`spec_lock.md`，快速模式则以第一张 SVG 为画布真值。输出仍然是包含原生形状的
 `.pptx` 文件。
 
 ## Q: PPT Master 支持哪些 AI 工具？
@@ -71,18 +71,27 @@ python3 skills/ppt-master/scripts/update_repo.py
 
 如果当前目录不是 Git clone 版本，脚本会提示你按 ZIP 方式迁移。
 
-## Q: 仓库超过 1 GB，skills 工具下载直接失败——能只拿 skill 吗？
+## Q: 完整仓库比技能本身大得多——能只拿 skill 吗？
 
-可以。完整仓库确实很大（Git 历史，加上内置的示例 deck 及其素材），而且这个体积是写进历史里的——在不破坏已有大量 fork 的前提下没法瘦身。如果你只想要 skill、不需要完整仓库，用下面的轻量方式：
+可以。完整克隆除了 skill 本身，还包含 Git 历史和仓库文档素材。如果你只想要 skill、不需要完整仓库，用下面的轻量方式：
 
 - **Marketplace CLI**：`npx skills add hugohe3/ppt-master`，或 Claude Code 里的 `/plugin install`，都只拉取 skill 文件（见 [README 的「3. 配置项目」一节](../../README_CN.md#3-配置项目)）。
-- **手动下载**：到 [Releases](https://github.com/hugohe3/ppt-master/releases) 页面下载 `ppt-master-skill-*.zip`——只含 skill 文件（约 23 MB），无需 clone 完整仓库。
+- **手动下载**：到 [Releases](https://github.com/hugohe3/ppt-master/releases) 页面下载 `ppt-master-skill-*.zip`——只含 skill 文件（约 23 MB），无需 clone 完整仓库。使用系统自带工具解压后，将内层的 `ppt-master/skills/ppt-master/` 目录（直接包含 `SKILL.md`）复制到 Agent 的 `skills/` 目录，不要直接放最外层的 `ppt-master/` 目录。
 
 两种 skill-only 方式装好后，找到同时包含 `SKILL.md` 与 `requirements.txt` 的 skill 安装目录，再运行 `python3 -m pip install -r "<installed-skill-dir>/requirements.txt"`，后处理脚本才能工作。
 
 这两条路径都不带 `.git` 目录，`git describe` 查不到版本。已安装的版本记录在 skill 自身 `SKILL.md` frontmatter 的 `metadata.version` 字段里。
 
 中国大陆地区访问 GitHub 下载不便时，可以从 [AtomGit](https://atomgit.com/hugohe3/ppt-master) 的完整仓库镜像 clone 或下载 ZIP。
+
+## Q: 手动放进 Agent 的 `skills/` 目录后，为什么没有自动识别（或提示缺少 `workflows/routing.md`）？
+
+常见原因有两个：
+
+- **把完整仓库或 ZIP 最外层目录直接放进了 `skills/`**：仓库根目录对应完整工作区模式（包含 `AGENTS.md` / `CLAUDE.md`、`docs/`、`projects/`），自包含的 skill 包实际位于 `skills/ppt-master/`。按 `<skill-dir>/SKILL.md` 直接扫描的加载器会跳过它，同时 `.git/` 和非技能工作区文件也会被带入 `skills/`（在 `skills/` 内做 `git sparse-checkout` 仍会保留 `.git/` 和嵌套路径）。
+- **复制不完整**：让 Agent 逐文件代装时，可能漏掉整个子目录（如 `workflows/`）。
+
+请先移走或删除有问题的 `<agent-skills-dir>/ppt-master/` 目录，再按单目录方式重新安装（用系统工具从 `ppt-master-skill-*.zip` 提取内层 `ppt-master/skills/ppt-master/`，或在仓库外 clone 后仅链接 `<repo-root>/skills/ppt-master`）。确认 `<agent-skills-dir>/ppt-master/SKILL.md` 与 `<agent-skills-dir>/ppt-master/workflows/routing.md` 直接存在于安装目录且不含 `.git`，再从 `<agent-skills-dir>/ppt-master/requirements.txt` 安装依赖。完整步骤见[快速入门：手动单目录 Skill 安装](./getting-started.md#手动单目录-skill-安装)。
 
 ## Q: 通过 Skill marketplace 安装后，还需要什么环境，应该在哪个目录运行？
 
@@ -98,47 +107,73 @@ Skill 安装目录与工作目录承担不同角色。Python 依赖从包含已�
 python3 -c "import pptx; import fitz; print('All core dependencies OK')"
 ```
 
-然后让 Agent 用 Quick 模式生成一份无来源文件的 3 页 “Hello World” deck。导入命令只检查核心 Python 包；Quick 运行会连同项目初始化、SVG 创作、校验和导出一起检查。成功标志是活动项目的 `exports/` 目录出现 PPTX，并且该文件能在演示文稿应用中打开。依据见 [Windows 安装 smoke](./windows-installation.md)和[快速模式 profile](../../skills/ppt-master/workflows/profiles/quick-generate.md)。
+然后让 Agent 用快速模式生成一份无来源文件的 3 页 “Hello World” deck。导入命令只检查核心 Python 包。测试演示文稿会连同项目初始化、SVG 创作、校验和导出一起检查。成功标志是活动项目的 `exports/` 目录出现 PPTX，并且该文件能在演示文稿应用中打开。依据见 [Windows 安装 smoke](./windows-installation.md)和[快速模式工作流](../../skills/ppt-master/workflows/profiles/quick-generate.md)。
+
+## Q: 可以把依赖安装到 Python 虚拟环境里吗？
+
+可以。PPT Master 通过 `requirements.txt` 声明依赖，不内置自动虚拟环境管理。不需要隔离时直接装到默认 Python 最省事；遇到以下场景，推荐使用标准 `venv`：
+
+- **macOS（Homebrew）或 Linux（Debian/Ubuntu）拦截全局 `pip install`**，提示 `error: externally-managed-environment`（PEP 668）；
+- **Windows 11 on ARM** 已安装原生 ARM64 Python，需要为 PPT Master 单独建一个标准 x64 Python 3.10–3.14 环境（见 [Windows 安装指南](./windows-installation.md#pip-install-编译源码包失败)）；
+- **希望隔离依赖**，不想改动全局 Python 环境。
+
+用标准 `venv` 创建环境并直接调用该环境里的 `python` 安装依赖（skill-only 安装请将 `requirements.txt` 换成 `"<installed-skill-dir>/requirements.txt"`）：
+
+```bash
+# macOS / Linux
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+```
+
+```powershell
+# Windows (PowerShell)
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+使用前**不需要**先激活虚拟环境（桌面端和 CLI 都适用）。Agent 是通过命令调用脚本的，只要把虚拟环境解释器的**绝对路径**告诉 Agent（macOS/Linux 为 `<venv>/bin/python`，Windows 为 `<venv>\Scripts\python.exe`）即可——可以在对话开头说明，也可以写进工作目录的 `CLAUDE.md` / `AGENTS.md`（例如：「运行 PPT Master 脚本时一律使用 `/path/to/.venv/bin/python`」）。如果用 Git clone 并通过 `update_repo.py` 更新，也请用同一个虚拟环境的 `python` 执行，确保依赖同步仍落在该环境内。
 
 ## Q: 需要手工创建 `projects/<name>` 吗？最终文件在哪个 `exports/`？
 
-不需要。由 Agent 执行时，Default Generate Step 2 或 Quick 初始化会创建活动项目，通常位于 `<工作目录>/projects/<生成的项目名>/`，并报告它的精确路径。使用默认导出路径时，PPTX 属于这个活动项目：
+不需要。由 Agent 执行时，两种模式都会创建活动项目，通常位于 `<工作目录>/projects/<生成的项目名>/`，并报告它的精确路径。使用默认导出路径时，PPTX 属于这个活动项目：
 
 ```text
 <活动项目>/exports/<项目名>_<时间戳>.pptx
 ```
 
-它不是仓库根目录下一个没有项目上下文的 `exports/`；只有显式指定输出路径时例外。依据见 [Generate 的项目初始化与导出](../../skills/ppt-master/workflows/generate-pptx.md)、[快速模式 profile](../../skills/ppt-master/workflows/profiles/quick-generate.md)和[工作目录说明](./getting-started.md#配置安装目录与工作目录)。
+它不是仓库根目录下一个没有项目上下文的 `exports/`；只有显式指定输出路径时例外。依据见 [常规模式的项目初始化与导出](../../skills/ppt-master/workflows/generate-pptx.md)、[快速模式工作流](../../skills/ppt-master/workflows/profiles/quick-generate.md)和[工作目录说明](./getting-started.md#配置安装目录与工作目录)。
 
 ## Q: 能用 AI 生成配图吗？
 
-可以。Agent host 提供原生生图工具时，PPT Master 可直接使用，不需要另配服务商生图 API Key；也可以通过内置 `image_gen.py` 使用已配置的服务商后端。图片方案选择"AI 生图"即可，也可明确要求 Agent 使用自身生图工具。你还可以把自己的图片放到项目的 `images/` 目录下。
+可以。默认 `auto` 路径下，PPT Master 会优先使用已配置的供应商 API（`image_gen.py` 配置 `IMAGE_BACKEND` 与供应商 `*_API_KEY`）；若未配置 API 或 API 生成失败，则自动回落到 Agent host 的原生生图工具（无需另配生图 API Key）。你也可以显式指定 `api`、`host-native` 或 `manual`，或直接把自有图片放进项目的 `images/` 目录。
 
 ## Q: 为什么没有图标？图标应该默认出现在每一页吗？
 
-不要求逐页使用图标。Default 中的 `No base icons` 与 Emoji、内置 SVG 图标、自定义项目图标一样，都是合法的确认选项。Default 的 `icons.inventory` 只索引其精选的已备素材池，不会把图标分配到页面。两种 profile 都可以使用项目内已备图标；Quick 不创建通用资源 roster，也不创建逐页图标分配表。只有页面沟通任务需要时才会使用图标，因此整份 deck 或某一页可以不用。AI 生成的插画图标切片属于另一条图片素材路径，同样不是必选项。
+不要求逐页使用图标。常规模式中的 `No base icons` 与 Emoji、内置 SVG 图标、自定义项目图标一样，都是合法的确认选项。常规模式的 `icons.inventory` 只索引其精选的已备素材池，不会把图标分配到页面。两种模式都可以使用项目内已备图标。快速模式不创建通用资源 roster，也不创建逐页图标分配表。只有页面沟通任务需要时才会使用图标，因此整份 deck 或某一页可以不用。AI 生成的插画图标切片属于另一条图片素材路径，同样不是必选项。
 
-依据见[策略师的图标选择](../../skills/ppt-master/references/strategist.md)、[执行器的图标用法](../../skills/ppt-master/references/executor-base.md)与[Quick 资源准备](../../skills/ppt-master/workflows/profiles/quick-generate.md)。
+依据见[策略师的图标选择](../../skills/ppt-master/references/strategist.md)、[执行器的图标用法](../../skills/ppt-master/references/executor-base.md)与[快速模式资源准备](../../skills/ppt-master/workflows/profiles/quick-generate.md)。
 
 ## Q: 没有生图 API Key，还能配图吗？
 
-可以。Agent host 提供原生生图能力时，选择"AI 生图"并要求它使用自身生图工具，不需要服务商生图 API Key。否则可在策略师的"图片方案"步骤选择"网络图片"；PPT Master 内置零配置的 `image_search.py`，在 Openverse 和 Wikimedia Commons 中搜索可商用的开放许可图片。零配置搜索适合作为兜底：能直接用，但图片质量不稳定，容易出现普通用户上传、构图随意、清晰度一般的素材。
+可以。若 Agent host 提供原生生图能力，`auto` 会自动回落到宿主自身生图工具（也可直接要求 `host-native`），无需另配生图 API Key；也可以使用网络搜图——默认快速模式按题材直接执行无需前置确认，常规模式也默认保持 `image_usage` 不设限。
 
-如果想要更现代的商业风照片，建议在 `.env` 里设置 `PEXELS_API_KEY` 和/或 `PIXABAY_API_KEY`（都是免费申请）。搜索会自动纳入 Pexels / Pixabay，人物、办公、生活方式、产品和插画类图片质量通常会明显更稳定。两种路径可以在同一份 deck 里混用（比如 hero 图用 AI 生成、团队照片用网络搜索）；如果选中的图片需要署名，Executor 会在该幻灯片自动添加就地小字署名。
+PPT Master 采用**按题材分流的混合网络搜图**：
 
-要清楚一点：**网络搜索只负责「找到一张相关、可下载、授权合规的图」，并不保证它在这一页里好看或贴切**——排序只看文字元数据，看不到画面。生成时多模态模型会读一份缩略图自查、不合适会重搜；但**要真正高质量，最可靠的还是你自己去搜**：在任何来源找到更合适的图，把链接给 AI，它会用 `image_search.py --from-url <链接>` 直接下载替换（记为手动来源、版权由你把关）。换图随时能做——生成途中或在实时预览里都行，不会打断流程。简而言之：把网络搜索当「兜底占位」，把人工挑图当「精修」。
+- **泛化商业配图、材质纹理与氛围场景**：直接走 `image_search.py --batch`，零配置即可通过 Openverse 与 Wikimedia Commons 检索；在 `.env` 里免费配置 `PEXELS_API_KEY` / `PIXABAY_API_KEY` 后会自动追加 Pexels / Pixabay，现代商业、办公、生活方式与插画质量明显更稳定。
+- **具名真实人物、地标建筑、特定艺术品或真实产品**：优先通过有界宿主网页搜索或 `wikimedia` 定位可核验的官方/媒体高清图源，再通过 `image_search.py --from-url <链接> --filename <文件名.jpg>` 下载（有明确许可时记录 `--license` / `--author` / `--license-url`，未核验许可时记为 `manual` 供用户把关；严禁用 AI 伪造真实人物或商业产品照）。
+- 同一份 deck 可按图混用路径（如原创封面用 AI，真实产品/建筑用可核验网图，自有素材放 `images/`）；选中需署名图片时 Executor 自动加就地小字署名。生成途中或实时预览时随时可用 `--from-url <链接> --filename <文件名.jpg>` 替换指定图片。
 
 ## Q: 能把 AI 生成的 PPT 效果图或截图还原成可编辑 PowerPoint 吗？
 
-可以。提供一张或多张图片，并要求把其中的页面还原为可编辑 PPTX，PPT Master 就会把请求路由到**图片还原为 PPTX**（[`image-to-pptx`](../../skills/ppt-master/workflows/profiles/image-to-pptx.md)）profile。它需要能看图的 Agent host；需要生成的图层使用 host 自带的参考图编辑能力，或 PPT Master 的 `image_gen.py --reference-image`（OpenAI 或 Gemini 后端）。有哪个用哪个；两者都有时，OpenAI 负责去字，Gemini 负责抠出图层。图片还原为 PPTX 始终直接启用 Quick，不需要另行说明“快速模式”。它会先把所有输入规范化为一份有序页面画面清单，所以最终页数由实际页面画面决定，而不是由文件数决定。
+可以。提供一张或多张图片，并要求把其中的页面还原为可编辑 PPTX，PPT Master 就会把请求路由到**图片还原为 PPTX**（[`image-to-pptx`](../../skills/ppt-master/workflows/profiles/image-to-pptx.md)）profile。它需要能看图的 Agent host；需要生成的图层使用 host 自带的参考图编辑能力，或 PPT Master 的 `image_gen.py --reference-image`（OpenAI 或 Gemini 后端）。有哪个用哪个；两者都有时，OpenAI 负责去字，Gemini 负责抠出图层。图片还原为 PPTX 只使用快速模式。它会先把所有输入规范化为一份有序页面画面清单，所以最终页数由实际页面画面决定，而不是由文件数决定。
 
 所有可见文字都还原为原生可编辑文本（安装了可选的 `rapidocr` 时用 OCR 读取），底下是一张去掉文字的背景图；照片、人物等需要单独移动的对象拆成独立的图片图层，并逐一检查是否与原图对齐。Logo、图标、徽标和装饰图形在原图足够清晰时直接使用；像素过低时可通过参考图路径重建，但必须锁定身份、轮廓、比例、颜色和字标，禁止换成仅仅相似的替代物。图表、表格和数据图形禁止生成式重建：必须使用可核对数值的原生对象、精确源资产，或标记 `manual_required`。照片和插画场景至少拆成干净背景层与人物 / 前景层。多个带 padding 包围盒且互不重叠的对象可共用一次生成的底图（plate），再通过网格切片或 SVG 包围盒裁切拆成 PowerPoint 中的独立图片对象。AI 可以补全拆层后露出的隐藏场景像素，但不能改掉可见构图。把整页截图铺底、只叠少量可编辑元素，不算还原成功。
 
 ## Q: 生成的 PPT 可以编辑吗？
 
-可以。SVG 管线统一由项目转换器读取 `svg_output/` 并生成原生 DrawingML `.pptx`；文字、图形和颜色无需额外转换即可编辑，文件以时间戳命名保存至活动项目的 `exports/`。使用默认输出路径时，Default Generate 与 Quick Generate 都会把作者源 `svg_output/` 镜像到 `backup/<timestamp>/svg_output/`，便于归档或基于该版重新导出 PPTX，无需再走 LLM。对 Quick 而言，这只是包重建，不是可恢复的 AI 设计决策记录。
+可以。SVG 管线统一由项目转换器读取 `svg_output/` 并生成原生 DrawingML `.pptx`；文字、图形和颜色无需额外转换即可编辑，文件以时间戳命名保存至活动项目的 `exports/`。使用默认输出路径时，两种生成模式都会把作者源 `svg_output/` 镜像到 `backup/<timestamp>/svg_output/`，便于归档或基于该版重新导出 PPTX，无需再走 LLM。快速模式的备份可用于重建文件包，无法恢复未记录的设计决策。
 
-`finalize_svg.py` 在默认 Generate 流程的 Step 7 中仍是强制操作，尽管原生 PPTX 导出读取的是 `svg_output/`。它会在 `svg_final/` 中生成自包含文件，用于视觉检查，也可作为 SVG 图片手动插入另一份 deck。显式快速生成会跳过这项预览产物，但在无锁最终质量检查通过后，仍保留普通 postflight 报告和默认输出路径下的备份。PowerPoint 手工“转换为形状”不是受支持的往返路径；需要可编辑形状时，请使用生成的原生 PPTX。
+常规模式在第 7 步运行 `finalize_svg.py` 生成 `svg_final/` 预览。快速模式跳过这一步。两种模式都读取 `svg_output/` 导出原生 PPTX，并保留导出报告。预览可作为 SVG 图片手动插入。需要可编辑形状时请使用生成的 PPTX，PowerPoint 手工“转换为形状”不在支持范围。
 
 ## Q: 多行文本会怎样导出？可以让 PowerPoint 自动重排吗？
 
@@ -166,19 +201,11 @@ PPT Master 内部**全程只用 px**（无单位像素）——确认页、`spec
 
 PowerPoint 最终显示的是 pt，所以**导出时**自动把 px 换成 pt（`pt = px × 0.75`，保留 1 位小数）。例如正文 `24px` 导出后是 `18pt`、标题 `42px` 是 `31.5pt`。所以你在 PowerPoint 里看到 `13.5pt`、`31.5pt` 这种非整数是**正常的、有意的**，不是 bug——字号算出来是多少就是多少，不再强行凑成整数或半磅。
 
-正文基准按**阅读模式**固定取值（不是区间）。它控制阅读距离与信息密度，与开放式沟通意图是两条独立轴：
-
-| 阅读模式 | 正文 px | ≈ 导出 pt |
-|---|---|---|
-| `text` 文字型（近读：报告 / 资料） | 20px | 15pt |
-| `balanced` 均衡（默认：路演 / 评审） | 24px | 18pt |
-| `presentation` 展示型（投影 / 发布） | 32px | 24pt |
-
-标题、副标题、脚注等其它角色按比例从正文派生，并取整洁偶数 px。你在确认页可以手动覆盖任何角色的 px 值。
+正文字号取决于画布和阅读距离。具体范围和起始值见[字号基准表](../../skills/ppt-master/references/canvas-formats.md)。常规模式还允许在确认时调整各角色字号。
 
 ## Q: PPT Master 怎么确定演示的风格？
 
-在第 d 项确认时锁定两个独立维度：
+AI 分别决定以下两个独立维度。快速模式直接遵循你的要求，常规模式允许你确认具体选项或保持不设限。
 
 - **Mode（怎么讲）**：`pyramid` / `narrative` / `instructional` / `showcase` / `briefing` —— 见 `references/modes/`
 - **Visual style（长什么样）**：`swiss-minimal` / `editorial` / `soft-rounded` / `dark-tech` … + `custom` —— 见 `references/visual-styles/`
@@ -187,9 +214,9 @@ PowerPoint 最终显示的是 pt，所以**导出时**自动把 px 换成 pt（`
 
 ## Q: 结果看起来只有框和线，应该先核对哪些运行事实？
 
-PPT Master 没有文档化的 `wireframe` 运行模式，也没有跨版本视觉等价保证，因此不能只凭观感判定版本回归。先记录本次使用 Default 还是 Quick，以及实际的 mode、visual style、图片方案、基础图标选择、Custom Animations 设置和资源备妥状态。Quick 不写 `design_spec.md` 或 `spec_lock.md`，这些决定只保留在 Agent 的当前上下文。
+PPT Master 没有文档化的 `wireframe` 运行模式，也没有跨版本视觉等价保证，因此不能只凭观感判定版本回归。先记录本次使用快速模式还是常规模式，以及实际的 mode、visual style、图片方案、基础图标选择、Custom Animations 设置和资源备妥状态。快速模式不写 `design_spec.md` 或 `spec_lock.md`，这些决定只保留在 Agent 的当前上下文。
 
-再比较活动项目 `svg_output/` 中的同一页与导出的 PPTX。SVG 本身已经稀疏时，应检查规划、资源与 SVG 创作层；SVG 中存在预期对象、PPTX 却丢失或改变时，才检查转换或渲染层。这个分界依据[材料 → 规划 → 实现](./technical-design.md#材料--规划--实现餐厅合同)、[Default Generate 工作流](../../skills/ppt-master/workflows/generate-pptx.md)与[快速模式 profile](../../skills/ppt-master/workflows/profiles/quick-generate.md)。
+再比较活动项目 `svg_output/` 中的同一页与导出的 PPTX。SVG 本身已经稀疏时，应检查规划、资源与 SVG 创作层；SVG 中存在预期对象、PPTX 却丢失或改变时，才检查转换或渲染层。这个分界依据[材料 → 规划 → 实现](./technical-design.md#材料--规划--实现餐厅合同)、[常规模式工作流](../../skills/ppt-master/workflows/generate-pptx.md)与[快速模式工作流](../../skills/ppt-master/workflows/profiles/quick-generate.md)。
 
 ## Q: PPT Master 如何计费？复用模板会降低 token 用量吗？
 
@@ -241,14 +268,9 @@ carrier 与保留边界见 [PowerPoint ↔ SVG 映射指南](./powerpoint-svg-ma
 
 ## Q: 为什么没有页内元素动画？动画被移除了吗？
 
-动画没有被移除。页间转场默认开（`fade` 0.4s），页内元素对象动画**默认关**——翻到
-一页时整页一次性呈现，不会自动逐个级联。两者都通过 `svg_to_pptx.py` 的
-参数控制：`-t/--transition` 控制页级，`-a/--animation` 控制元素级。对象
-注册表已经包含进入、强调、动作路径和退出效果。
-`pptx_to_svg.py` 也会把当前注册表内可精确读回的页面切换和具有精确时长的
-有限对象动画记录重建到 `animations.json`；不支持的来源 timing 会保留明确诊断。
+动画没有被移除。直接单独运行 `svg_to_pptx.py`（无 `animations.json` 时）默认只开页间转场（`fade` 0.4s）、关闭自动逐元素级联，两者通过 `-t/--transition`（页级）与 `-a/--animation`（元素级）控制。对象注册表已包含进入、强调、动作路径和退出效果；`pptx_to_svg.py` 也会把当前注册表内可精确读回的页面切换和具有精确时长的有限对象动画重建到 `animations.json`，不支持的来源 timing 会保留明确诊断。
 
-整份 deck 的自动入场可用 `-a auto`，统一效果可传规范效果名，逐页 / 逐对象时序则使用项目级 `animations.json`。Default 在已有 sidecar、显式逐页 / 逐对象请求，或有效的 Custom Animations 结果已启用时运行自定义阶段。Quick 在 sidecar 或当前上下文的动效决定需要对象级工作时运行；录制、自运行或视频导向的 Quick 交付必须进入该阶段，除非用户显式要求静态或只用页间转场。只涉及整份 deck 的要求可以保留为导出参数。所有触发都不成立时，保留 `fade` / `none` 默认值。触发边界见 [Generate 工作流](../../skills/ppt-master/workflows/generate-pptx.md)与[快速模式 profile](../../skills/ppt-master/workflows/profiles/quick-generate.md)。
+生成普通演示文稿时（包含快速模式与常规模式，不含 Image to PPTX 像素还原与 Beautify 保真美化），演讲稿与自定义动画（`animations.json`，克制入场 + Morph 连续过渡）现在**默认开启**；若需要全静态（无转场也无对象动画）可在对话中说明或导出加 `--no-animations`，若需要仅保留页间转场、关闭对象动画则可在常规模式第二阶段确认页取消勾选或导出加 `-a none`。整份 deck 的自动入场也可用 `-a auto` 或统一规范效果名；只涉及整份 deck 的要求可保留为导出参数。关闭自定义动画且无 sidecar 生效时，保留 `fade` / `none` 默认值。触发边界见 [常规模式工作流](../../skills/ppt-master/workflows/generate-pptx.md)与[快速模式工作流](../../skills/ppt-master/workflows/profiles/quick-generate.md)。
 
 ```bash
 python3 skills/ppt-master/scripts/svg_to_pptx.py <project> -t push       # 换转场效果
@@ -266,33 +288,26 @@ python3 skills/ppt-master/scripts/svg_to_pptx.py <project> -a auto --animation-t
 
 ## Q: 推荐用什么 AI 模型？
 
-推荐使用 **[Kimi K3.1](https://www.kimi.com/code/?aff=ppt-master)** 或 **Gemini**（搭配 ~100 万 token 大上下文窗口）驱动工作流。SVG 排版需要在绝对坐标系中完成精确的几何与字号度量计算（字号 × 字数 × 容器宽度），同时把前序页面留在同一上下文里以保持整份演示文稿的视觉一致性。
+只要能通过 Agent 读写文件、执行命令，主流模型都能驱动 PPT Master。看重速度和成本，可以试试 **Qoder CLI 上的 DeepSeek-Flash**。在 v7.3.0 中，本地 Python 工具负责信息图布局、文字度量，还能把图表和表格数据转换成 PowerPoint 原生可编辑对象。
 
-其他旗舰模型（如 **GPT**、**Claude** 等）同样可以驱动流程。较早期或较小参数的模型更容易出现文字溢出容器、元素错位或坐标偏差；遇到单页排版问题时，可以告知 AI 修正对应页面，或切换至更强的模型。
+处理超长文档或细致打磨措辞时，推荐 **[Kimi K3.1](https://www.kimi.com/code/?aff=ppt-master)**、Gemini、GPT 或 Claude 等长上下文模型，方便同时参考更多原始材料。需要定制照片或插画时，还可以按需开启 [AI 生图](./image-generation.md)。
 
 ## Q: 有人说 PPT Master "只是个玩具"——这个评价准确吗？
 
-不准确。PPT Master 是演示文稿工作流，不是模型，也不是完整 agent。它提供演示文稿专用的推理、合同、项目状态、确定性转换与质量门；最终质量上限仍由所选模型决定。用弱模型或小上下文窗口来评价这套工作流，就好比挂着一档开跑车然后说它跑不快。
+可以直接在 PowerPoint 里试试。从 [DeepSeek-Flash 专项实测的 10 套示例](https://hugohe3.github.io/ppt-master-examples/?filter=deepseek-flash)中，下载 GLP-1 报告里以 `_native_charts_tables.pptx` 结尾的版本。在第 3 页选中图表，点击**编辑数据**，就能修改内嵌 Excel 工作簿里的数值。到第 5 页，还可以直接编辑表格单元格。每套示例都附有原始材料和提示词，方便对照成稿。
 
-**发挥完整实力的组合：**
-
-- **Kimi K3.1（或 Gemini）大上下文窗口**（推荐 ~100 万 token 级别）：大上下文让 Executor 在同一个会话里看到全部已生成页面，在不拆分运行的前提下保持整份 deck 的视觉一致性。上下文不足时被迫走拆分模式，两段之间会出现明显的风格漂移。
-- **AI 生图，推荐 `gpt-image-2.6-sunburst` 或 `gemini-nano-banana-2.1`**：配图水平是 deck 整体观感的最大变量。用占位级的网络图片和用真正贴合内容的 AI 生成图，视觉效果完全是两个量级。
-
-如果你看到的效果差强人意，先对照以下几点检查你的配置，再下结论：用的什么模型？上下文开了多大？有没有接入图片生成 API？同样的工作流，Kimi K3.1（或 Gemini）配 100 万 token 上下文再配 `gpt-image-2.6-sunburst` / `gemini-nano-banana-2.1` 的结果，和小参数开源模型配零配置的结果，是截然不同的体验。
-
-> **还没有模型接入渠道？** 用 Kimi K3.1 可直接选本项目赞助商 [Kimi Code](https://www.kimi.com/code/?aff=ppt-master)；想按量调用 Gemini、GPT、Claude 等多家主流模型，赞助商 [PackyCode](https://www.packyapi.ai/register?aff=ppt-master)、[APIKEY.FAN](https://apikey.fan/register?aff=PPT-MASTER)、[RunAPI](https://runapi.host/register?aff=WMLJ) 与 [ModelGo](https://modelgo.ai/?utm_source=ppt-master&utm_medium=sponsorship&utm_content=readme03&campaign_id=ppt-master-github&ad_group_id=readme03) 均提供无需订阅、支持国内支付的聚合接入服务。各家专属优惠见 [README](../../README_CN.md)。
+> **还没有模型接入渠道？** 用 Kimi K3.1 可直接选本项目赞助商 [Kimi Code](https://www.kimi.com/code/?aff=ppt-master)；想按量调用 Gemini、GPT、Claude 等多家主流模型，赞助商 [PackyCode](https://www.packyapi.ai/register?aff=ppt-master)、[APIKEY.FAN](https://apikey.fan/register?aff=PPT-MASTER) 与 [RunAPI](https://runapi.site/register?aff=WMLJ) 均提供无需订阅、支持国内支付的聚合接入服务。各家专属优惠见 [README](../../README_CN.md)。
 
 最后再说一句：这是一个免费、个人维护的开源项目。合用就用，能帮到你我很高兴；不合用，换个工具就好。真诚的反馈与建议始终欢迎——这也是项目一点点变好的方式。
 
 ## Q: 文字超出边框 / 元素错位怎么办？
 
-原因取决于偏差出现在哪一层。如果源 SVG 本身已经溢出或错位，通常属于创作 / 排版问题：模型需要准确计算坐标、字体度量和容器尺寸。如果 SVG 预览正确、导出的 PPTX 却不同，则可能是转换器或渲染器问题，应连同两份产物一起反馈。
+如果源 SVG 本身已经溢出或错位，先检查文字换行、容器尺寸和对象位置。如果 SVG 预览正确、导出的 PPTX 却不同，则可能是转换器或渲染器问题，应连同两份产物一起反馈。
 
 **解决办法**：
 1. 对比 `svg_output/` 中的页面与导出 PPTX，先区分创作问题和转换问题
 2. 告诉 AI 哪一页有问题、具体是什么问题——它可以单独重新生成某一页
-3. 如果 SVG 本身持续出错，换更强的模型，或让 AI 直接修正坐标
+3. 如果 SVG 仍然溢出，让 AI 重新测量文字、调整布局并复查该页
 4. 记住：生成的 PPTX 是**高质量、可编辑的草稿**，不是封闭的最终成品——在 PowerPoint 中做少量收尾是正常的
 
 ## Q: 生成一份 PPT 要多久？
@@ -301,19 +316,17 @@ python3 skills/ppt-master/scripts/svg_to_pptx.py <project> -a auto --animation-t
 
 如果感觉生成很慢，检查一下模型的 token 吞吐速度。瓶颈通常在模型的输出速度，而不是脚本本身。
 
-如果你想要的是少走流程、而不是换模型，可以显式要求快速生成：它省略策略师分析与确认停顿，但仍需逐页创作 SVG。仓库不承诺 Quick 会固定缩短多少时间。见下一问「不想先确认设计规格，能直接生成吗？」。
+快速模式省去独立的规划确认环节。两种模式都要逐页创作，实际节省的时间因项目而异。
 
 ## Q: 不想先确认设计规格，能直接生成吗？
 
-可以。请显式要求**快速生成**，Generate 路线会启用 [`quick-generate` profile](../../skills/ppt-master/workflows/profiles/quick-generate.md)。
+可以。任何页数都默认使用[快速模式](../../skills/ppt-master/workflows/profiles/quick-generate.md)。开场说明你的要求，剩余细节由 AI 自主决定，一次完成。它跳过确认界面、`design_spec.md`、`spec_lock.md` 及独立的 `svg_final/` 预览。
 
-**它跳过的是策略师分析、`design_spec.md` / `spec_lock.md` 落盘和分步确认停顿：你明确提出的要求照做；你没提的，当前 Agent 直接决定并继续，不再回来征求同意。** 什么都不提，才是全部由 Agent 决定。它同时跳过 `finalize_svg.py`，因此不生成 `svg_final/` 预览。
+它不跳过备料或设计能力：来源转换、已识别事实缺口的研究、共享美学参考，以及生成 deck 所需的资源仍按需准备——用户提供或源文件抽取的图片、AI / 网络 / 切片图片、项目图标、原生形状、图表 / 表格，以及对应的必要运行 manifest 或来源记录。公式由当前 Agent 直接写成受影响 SVG 中的 PowerPoint 原生 marker，不再作为图片资源准备。显式选择的 manual 路径或其他不可替代的文件依赖未就绪时，AI 会阻塞并索取文件。自动 AI 生成或其必需切片路径耗尽时，AI 则会移除失败任务与过期 manifest 条目，改用原生可编辑文字 / SVG 或已经备好的非 AI 素材承载原沟通任务，继续本次运行，并在最终交接中披露替代结果；它不会拿无关材料顶替。备料完成后，当前 Agent 逐页创作，修复所有阻塞错误，验证草稿后发布已检查的 PPTX。
 
-它不跳过备料或设计能力：来源转换、已识别事实缺口的研究、共享美学参考，以及生成 deck 所需的资源仍按需准备——用户提供或源文件抽取的图片、AI / 网络 / 切片图片、项目图标、原生形状、图表 / 表格，以及对应的必要运行 manifest 或来源记录。公式由当前 Agent 直接写成受影响 SVG 中的 PowerPoint 原生 marker，不再作为图片资源准备。显式选择的 manual 路径或其他不可替代的文件依赖未就绪时，Quick 会阻塞并索取文件。自动 AI 生成或其必需切片路径耗尽时，Quick 则会移除失败任务与过期 manifest 条目，改用原生可编辑文字 / SVG 或已经备好的非 AI 素材承载原沟通任务，继续本次运行，并在最终交接中披露替代结果；它不会拿无关材料顶替。备料完成后，当前 Agent 按共享规范手写 `svg_output/`，运行无锁的 Quick 最终质量检查并修复所有阻塞错误，之后才导出最终 PPTX。
+快速模式支持原生图表和表格、讲稿、动效、旁白及诊断。两种模式生成普通演示文稿时都默认开启讲稿和自定义动画，旁白按要求启用。图片还原和保真美化遵循各自的保留规则。默认输出路径包含导出报告与 SVG 备份，显式指定输出路径时不备份。
 
-原生图表 / 表格替换、讲稿、动效、旁白和诊断等普通导出能力仍可按需使用；讲稿、自定义对象动画和旁白默认关闭，Agent 可在用户要求或 deck 确有需要时自动启用，不会打开确认流程。使用默认输出路径时会生成普通 postflight 报告，并把 `svg_output/` 备份到 `backup/`；显式指定输出路径时沿用普通流程不创建备份的行为。页数本身既不会自动触发，也不会阻止快速生成。
-
-Quick 省略独立规划阶段，但仓库没有文档化的测量或保证表明它会降低多少 token；逐页 SVG 创作仍然存在。Quick 保留同一套页面级视觉与资源创作能力，以及共享的 SVG / 资源阻塞标准；它不运行 Spec Lock 对齐检查，也不从 lock 派生当前项目 Theme。Flat Quick 保留转换器默认 Theme 脚手架；structured Quick 在工作区提供时保留逐 Master 源 Theme，并从语义 slot carrier 推导 Master 标题／正文字号默认值。由于没有已确认的设计契约或可恢复的决策历史，它不承诺与 Default 作出相同设计，也不承诺具体耗时。
+扁平结构从成品 SVG 提取 PowerPoint 主题色和字体。结构化导出在有来源主题时按母版保留。要求前置确认限制条件、提供参考规范文档或审阅大纲时，AI 会自动启用[常规模式](../../skills/ppt-master/workflows/generate-pptx.md)。
 
 ## Q: 长 PPT 一次生成会不会上下文爆掉？
 
@@ -321,9 +334,9 @@ Quick 省略独立规划阶段，但仓库没有文档化的测量或保证表�
 
 当前 AI 编辑器若支持隔离研究子代理，`topic-research` 会把原始网页抓取留在该上下文，主会话只读取落盘的研究摘要和事实来源文件。
 
-只有信号偏重的场景（页数 ≥ 18 / 源材料很厚 / 本地回退研究后主会话仍保留大量研究材料，或导入的研究摘要本身异常庞大），AI 才会在策略师阶段给出**拆分模式**的可选提示：规划会话（策略师确认阶段 + 图片获取）结束后停止当前对话；你新开聊天窗口，输入 `继续生成 projects/<项目名>` 进入执行会话（SVG 生成 + 导出）。新会话从磁盘重新加载 `design_spec` / `spec_lock` / `sources` / `images` 继续执行。
+如果希望写完设计规范后暂停检查，或为超大型**常规模式**项目换新会话继续，可在确认页开启**规范评审**（`refine_spec`）；或在 `design_spec.md` 与 `spec_lock.md` 生成后直接新开聊天窗口、输入 `继续生成 projects/<项目名>`，即可从磁盘加载设计规范、执行锁、来源及图片继续创作和导出。
 
-两段式是**折中方案**——新会话需付出重载 Generate 权威文档与必需执行引用的固定成本，但可丢弃规划会话噪声，并把节省下来的窗口空间用于主动重读 `sources/` 做内容增稠。**信号正常时不需要**，提示也不会出现；用户随时可以忽略提示，走默认连续模式。
+新会话需要重新加载必要的工作流参考，可以腾出更多上下文重读材料。当前会话空间充足时，可保持连续生成。
 
 ## Q: 能在导出前预览或修正某一页吗？
 
@@ -338,7 +351,8 @@ Quick 省略独立规划阶段，但仓库没有文档化的测量或保证表�
 | 意图 | 路线 | 固定不变的东西 |
 |---|---|---|
 | 留内容 + 重做版式 | **Generate PPTX + beautify profile** | 页数、页序、每页文字、图表/表格数据 |
-| 换内容 + 留设计 | **Edit Native PPTX** | 保留原生设计；未改页面逐字节保留，选中页面可编辑、重排、重复或省略 |
+| 换内容 + 留原 PPT 页面壳 | **Edit Native PPTX** | 保留原生设计；未改页面逐字节保留，选中页面可编辑、重排、重复或省略 |
+| 一次性参考 1～N 份 PPT 风格/版式 + 新资料重做 | **Generate PPTX + `inspect-reference`** | 新内容严格留在 `sources/`；参考 PPT 隔离在 `analysis/reference_decks/` 中转 SVG、提取色值/字体与缩略图，无需建模板工作区 |
 | 只留内容，设计与分页都重来 | **Generate PPTX** | 源事实；故事结构和页数都可重构 |
 | 留内容 + 留设计 | 不必生成 | 直接用原文件 |
 
@@ -404,7 +418,7 @@ Create Template 会先确认简报，再写入已注册、可发现的 `library`
 
 ## Q: 模板注册后，以后每次生成都会自动使用吗？
 
-不会。注册只让工作区可被发现，不会自动选中。Default Generate 每次仍需在 Stage 1 确认；只提供一个精确工作区 root 时可在页面中预选，但不会跳过确认，提供多个 root 时则都只作为未选候选。Quick 没有模板选择页，因此精确 root 会被直接校验并使用；没有精确 root 就走自由设计。原始 `.pptx`、内层 `templates/` 目录、裸模板名或风格词都不算选中工作区。详见[选择方式](./templates-guide.md#选择方式)与[Quick 模板边界](../../skills/ppt-master/workflows/profiles/quick-generate.md)。
+不会。注册只让工作区可被发现，不会自动选中。常规模式每次仍需在 Stage 1 确认；只提供一个精确工作区 root 时可在页面中预选，但不会跳过确认，提供多个 root 时则都只作为未选候选。快速模式没有模板选择页，因此会直接校验并使用可组合的精确 root；没有精确 root 就走自由设计。原始 `.pptx`、内层 `templates/` 目录、裸模板名或风格词都不算选中工作区。详见[选择方式](./templates-guide.md#选择方式)与[快速模式模板边界](../../skills/ppt-master/workflows/profiles/quick-generate.md)。
 
 ---
 

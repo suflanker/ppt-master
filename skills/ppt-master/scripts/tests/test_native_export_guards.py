@@ -73,6 +73,47 @@ class NativeExportGuardTests(unittest.TestCase):
     def _check(self) -> dict:
         return SVGQualityChecker(quick_generate=True).check_file(str(self.svg_path))
 
+    def test_windows_ea_faces_survive_resolution_diagnostics_and_export(self) -> None:
+        from svg_to_pptx.drawingml.text_baseline import _font_metrics
+        from svg_to_pptx.drawingml.utils import parse_font_family, unsafe_exported_font_faces
+        from svg_to_pptx.pptx_package.cli import _source_resource_audit
+
+        for face in ('Microsoft YaHei Light', 'DengXian', 'DengXian Light',
+                     'Yu Gothic Light', 'Yu Gothic Medium', 'Malgun Gothic Semilight'):
+            with self.subTest(face=face):
+                stack = f'Arial, {face}'
+                self.assertEqual(parse_font_family(stack), {'latin': 'Arial', 'ea': face})
+                self.assertEqual(unsafe_exported_font_faces(stack), {})
+                self.assertIn('regular', _font_metrics()[face.lower()])
+                self._svg(
+                    f'<g id="sample" font-family="{stack}" font-size="22">'
+                    '<text x="60" y="90">A中</text>'
+                    '<text x="60" y="130">F011 · F040 — 43%</text></g>'
+                )
+                self.assertEqual(_source_resource_audit([self.svg_path])['fonts']['unsafe_exported_faces'], [])
+                self.assertFalse(any('font stack' in w.lower() for w in self._check()['warnings']))
+                runs = self._export().findall('.//a:r/a:rPr', NS)
+                self.assertEqual([r.find('a:latin', NS).get('typeface') for r in runs], ['Arial', 'Arial'])
+                self.assertEqual([r.find('a:ea', NS).get('typeface') for r in runs], [face, 'Arial'])
+        self.assertEqual(unsafe_exported_font_faces('Custom Sans, DengXian Light'), {'latin': 'Custom Sans'})
+
+    def test_explicit_final_source_warns_without_blocking_export(self) -> None:
+        from svg_to_pptx.pptx_package.cli import main
+
+        self._svg('<text x="40" y="80" font-size="20">Line</text>')
+        for folder in ('svg_final', 'input'):
+            (self.root / folder).mkdir()
+            (self.root / folder / self.svg_path.name).write_bytes(self.svg_path.read_bytes())
+        for flag, source in (('-s', 'final'), ('--source', 'svg_final'), ('-s', 'input')):
+            with self.subTest(source=source):
+                output = self.root / f'{source}.pptx'
+                errors = io.StringIO()
+                with redirect_stderr(errors), redirect_stdout(io.StringIO()):
+                    status = main([str(self.root), flag, source, '--quiet', '-o', str(output)])
+                self.assertEqual(status, 0, errors.getvalue())
+                self.assertTrue(output.is_file())
+                self.assertEqual('multi-line <tspan>' in errors.getvalue(), source != 'input')
+
     def _custom_connector(self, frame: str, path: str, *, transform: str = '') -> str:
         custom = (
             f'<a:custGeom xmlns:a="{NS["a"]}"><a:avLst/>'
@@ -388,6 +429,25 @@ class NativeExportGuardTests(unittest.TestCase):
             self._export()
         self._clipped_image('<rect visibility="hidden"/><circle display="none"/>')
         self.assertFalse(self._export().findall('.//p:pic', NS))
+
+    def test_nested_crop_requires_quantized_source_intersection(self) -> None:
+        def crop(origin: str, identity: str = '') -> None:
+            self._svg(
+                f'<svg x="80" y="80" width="120" height="120" viewBox="{origin} 0.5 0.5" '
+                f'preserveAspectRatio="none" {identity}>'
+                '<image x="0" y="0" width="1" height="1" preserveAspectRatio="none" '
+                f'href="{PNG_DATA}"/></svg>'
+            )
+        for origin in ('1.1 0', '0 1', '-0.5 0', '0 -1', '0.999999 0'):
+            with self.subTest(origin=origin):
+                crop(origin)
+                self.assertIn('does not intersect', str(self._check()['errors']))
+                with self.assertRaisesRegex(SvgNativeConversionError, 'does not intersect'):
+                    self._export()
+        crop('-0.2 0.8')
+        self.assertEqual(self._export().find('.//a:srcRect', NS).get('l'), '-20000')
+        crop('1.1 0', 'data-pptx-object="picture" data-pptx-shape-id="4" data-pptx-shape-scope="slide"')
+        self.assertEqual(self._export().find('.//a:srcRect', NS).get('l'), '110000')
 
     def test_nested_crop_uses_visible_clip_shape_and_omits_empty_clip(self) -> None:
         for hidden in (False, True):

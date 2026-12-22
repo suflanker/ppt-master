@@ -11,7 +11,7 @@ Backend selection (`IMAGE_BACKEND` in `.env` or the current process environment)
   IMAGE_BACKEND=stability   -> Stability AI backend
   IMAGE_BACKEND=bfl         -> Black Forest Labs FLUX backend
   IMAGE_BACKEND=ideogram    -> Ideogram backend
-  IMAGE_BACKEND=qwen        -> Alibaba Qwen image backend
+  IMAGE_BACKEND=qwen        -> Alibaba Cloud Model Studio / DashScope
   IMAGE_BACKEND=zhipu       -> Zhipu GLM-Image backend
   IMAGE_BACKEND=volcengine  -> Volcengine Seedream backend
   IMAGE_BACKEND=tencent     -> Tencent Cloud TokenHub backend
@@ -59,6 +59,8 @@ from pathlib import Path
 
 from console_encoding import configure_utf8_stdio
 from config import load_prefixed_env_file, resolve_env_path
+from project_management.image_policy import AI_IMAGE_PATHS, design_image_sources
+from project_management.spec_blocks import project_information
 
 configure_utf8_stdio()
 
@@ -99,7 +101,7 @@ BACKEND_REGISTRY = {
         "module": "backend_gemini",
         "tier": "core",
         "label": "Google Gemini",
-        "default_model": "gemini-nano-banana-2.1",
+        "default_model": "gemini-nano-banana-3",
         "default_image_size": "1K",
         "key_hint": "GEMINI_API_KEY",
         "aliases": ["google"],
@@ -125,11 +127,11 @@ BACKEND_REGISTRY = {
     "qwen": {
         "module": "backend_qwen",
         "tier": "core",
-        "label": "Alibaba Qwen Image",
-        "default_model": "qwen-image-2.0-pro",
+        "label": "Alibaba Cloud Model Studio / DashScope",
+        "default_model": "qwen-image-3.0",
         "default_image_size": "1K",
         "key_hint": "QWEN_API_KEY / DASHSCOPE_API_KEY",
-        "aliases": ["alibaba", "dashscope"],
+        "aliases": ["alibaba", "dashscope", "bailian"],
     },
     "zhipu": {
         "module": "backend_zhipu",
@@ -349,7 +351,7 @@ def _print_backend_resolution() -> None:
     print(f"Configuration source: {source}")
 
 
-def _print_backend_list() -> None:
+def _print_backend_list(override: str | None = None) -> None:
     """Print supported backends grouped by support tier."""
     print("Supported image backends:\n")
     tiers = ("core", "extended", "experimental")
@@ -365,14 +367,30 @@ def _print_backend_list() -> None:
                 model_label = f"default={info['default_model']}"
             else:
                 model_label = f"model=required via {info['model_hint']}"
+            aliases = [alias for alias in info.get("aliases", []) if alias != name]
             print(
                 f"  {name:<12} {info['label']} | "
                 f"{model_label} | "
                 f"size={info['default_image_size']} | keys={info['key_hint']}"
+                + (f" | aliases={', '.join(aliases)}" if aliases else "")
             )
         print()
     print("Recommendation: prefer CORE backends for everyday PPT generation.")
-    _print_backend_resolution()
+    if override:
+        print(f"Resolved backend: {override}")
+        print("Configuration source: --backend")
+    else:
+        _print_backend_resolution()
+
+
+def _backend_arg(value: str) -> str:
+    """Resolve CLI names and aliases with the same lookup as IMAGE_BACKEND."""
+    canonical = BACKEND_ALIASES.get(value.strip().lower())
+    if not canonical:
+        raise argparse.ArgumentTypeError(
+            f"Unknown backend '{value}'. Run --list-backends for supported names and aliases."
+        )
+    return canonical
 
 
 def _aspect_ratio_arg(value: str) -> str:
@@ -435,18 +453,6 @@ def _resolve_backend() -> tuple[object, str]:
     sys.exit(1)
 
 
-_AI_IMAGE_PATH_ROW_RE = re.compile(
-    r"^\s*\|\s*AI Image Acquisition Path\s*\|\s*([^|]+?)\s*\|\s*$",
-    re.MULTILINE,
-)
-VALID_AI_IMAGE_ACQUISITION_PATHS = {
-    "api",
-    "auto",
-    "host-native",
-    "manual",
-}
-
-
 def _project_design_spec_for_manifest(manifest_path: str) -> Path | None:
     """Return a project Design Spec for an images/ manifest, when present."""
     path = Path(manifest_path).resolve()
@@ -464,20 +470,14 @@ def _confirmed_image_acquisition_path_for_manifest(
     if design_spec is None:
         return None
     try:
-        text = design_spec.read_text(encoding="utf-8")
-    except OSError:
+        info = project_information(design_spec.read_text(encoding="utf-8-sig"))
+        sources = design_image_sources(info)
+        if "ai" not in sources and "unrestricted" not in sources:
+            return None
+    except (OSError, ValueError):
         return None
-    match = _AI_IMAGE_PATH_ROW_RE.search(text)
-    if not match:
-        return None
-    value = match.group(1).strip().lstrip("`*_ ").strip()
-    token_match = re.match(
-        r"^(host[\s_-]*native|api|auto|manual)(?![A-Za-z0-9_-])",
-        value,
-        re.IGNORECASE,
-    )
-    selected = token_match.group(1) if token_match else value
-    return re.sub(r"[\s_]+", "-", selected.strip().lower())
+    # A token prefix (for example "api / manual") is not explicit consent.
+    return info.get("AI Image Acquisition Path") or None
 
 
 def _guard_confirmed_non_api_path(manifest_path: str) -> None:
@@ -486,9 +486,9 @@ def _guard_confirmed_non_api_path(manifest_path: str) -> None:
     if design_spec is None:
         return
     acquisition_path = _confirmed_image_acquisition_path_for_manifest(manifest_path)
-    if acquisition_path not in VALID_AI_IMAGE_ACQUISITION_PATHS:
-        shown = acquisition_path or "(missing)"
-        valid = ", ".join(sorted(VALID_AI_IMAGE_ACQUISITION_PATHS))
+    if acquisition_path not in AI_IMAGE_PATHS:
+        shown = acquisition_path or "(missing or disallowed by Image Usage)"
+        valid = ", ".join(sorted(AI_IMAGE_PATHS))
         print(
             "Error: project manifest mode requires a valid "
             "AI Image Acquisition Path in design_spec.md §I.\n"
@@ -532,6 +532,10 @@ RETRYABLE_STATUSES = {STATUS_PENDING, STATUS_FAILED}
 REQUIRED_ITEM_FIELDS = ("filename", "prompt", "aspect_ratio", "status")
 VALID_PAGE_ROLES = {"local", "hero_page", "full_page"}
 VALID_TEXT_POLICIES = {"none", "embedded"}
+VALID_BACKGROUNDS = {"auto", "opaque", "transparent"}
+TRANSPARENT_OUTPUT_EXTENSIONS = {".png", ".webp", ".gif"}
+MIN_GIF_FRAMES = 2
+MAX_GIF_FRAMES = 16
 STRUCTURAL_IMAGE_TYPES = {
     "infographic",
     "flowchart",
@@ -555,6 +559,12 @@ VALID_IMAGE_TYPES = (
 )
 
 
+def _reject_image_uri(value: str, field_name: str) -> None:
+    """Keep inline images and signed URLs out of local path diagnostics."""
+    if re.match(r"\s*(?:data:|[a-z][a-z0-9+.-]*://)", value, re.IGNORECASE):
+        raise ValueError(f"{field_name} requires a local file. URLs and data URIs are unsupported.")
+
+
 def _validate_bare_output_name(
     value: str,
     *,
@@ -563,6 +573,7 @@ def _validate_bare_output_name(
     reject_parent_marker: bool = False,
 ) -> Path:
     """Require one cross-platform-safe basename, optionally with an extension."""
+    _reject_image_uri(value, field_name)
     value_path = Path(value)
     if (
         not value.strip()
@@ -591,12 +602,13 @@ def load_manifest(path: str) -> dict:
 
     Each item requires: `filename`, `prompt`, `aspect_ratio`, `status`.
     Optional: `image_size`, `model`, `alt_text`, `purpose`, `type`,
-    `page_role`, `text_policy`, `slice_grid`, `slice_names`, `last_error`.
+    `page_role`, `text_policy`, `background`, `reference_image`,
+    `gif_frames`, `gif_frame_ms`, `slice_grid`, `slice_names`, `last_error`.
     """
     from image_backends.backend_common import normalize_image_size, parse_aspect_ratio
 
     try:
-        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        data = json.loads(Path(path).read_text(encoding="utf-8-sig"))
     except json.JSONDecodeError as exc:
         raise ValueError(
             f"Invalid JSON in {path}: {exc.msg} "
@@ -735,12 +747,67 @@ def load_manifest(path: str) -> dict:
                 )
         if "last_error" in item and not isinstance(item["last_error"], str):
             raise ValueError(f"{prefix} field 'last_error' must be a string")
+
+        normalized_background: str | None = None
+        if "background" in item:
+            background = item["background"]
+            if not isinstance(background, str) or not background.strip():
+                raise ValueError(
+                    f"{prefix} field 'background' must be a non-empty string when present"
+                )
+            normalized_background = background.strip().lower()
+            if normalized_background not in VALID_BACKGROUNDS:
+                raise ValueError(
+                    f"{prefix} background '{background}' is invalid. "
+                    f"Valid: {sorted(VALID_BACKGROUNDS)}"
+                )
+
+        has_gif_frames = "gif_frames" in item
+        if "gif_frame_ms" in item:
+            if not has_gif_frames:
+                raise ValueError(
+                    f"{prefix} field 'gif_frame_ms' requires 'gif_frames'"
+                )
+            gif_frame_ms = item["gif_frame_ms"]
+            if type(gif_frame_ms) is not int or gif_frame_ms <= 0:
+                raise ValueError(
+                    f"{prefix} field 'gif_frame_ms' must be a positive integer"
+                )
+        if has_gif_frames:
+            gif_frames = item["gif_frames"]
+            if type(gif_frames) is not int or not (
+                MIN_GIF_FRAMES <= gif_frames <= MAX_GIF_FRAMES
+            ):
+                raise ValueError(
+                    f"{prefix} field 'gif_frames' must be an integer from "
+                    f"{MIN_GIF_FRAMES} to {MAX_GIF_FRAMES}"
+                )
+
+        reference_image: str | None = None
+        if "reference_image" in item:
+            ref_val = item["reference_image"]
+            if not isinstance(ref_val, str) or not ref_val.strip():
+                raise ValueError(
+                    f"{prefix} field 'reference_image' must be a non-empty string when present"
+                )
+            _validate_bare_output_name(
+                ref_val,
+                field_name=f"{prefix} field 'reference_image'",
+                require_extension=True,
+                reject_parent_marker=True,
+            )
+            reference_image = ref_val
+
         has_slice_grid = "slice_grid" in item
         has_slice_names = "slice_names" in item
         slice_outputs: list[str] = []
         if has_slice_grid != has_slice_names:
             raise ValueError(
                 f"{prefix} fields 'slice_grid' and 'slice_names' must appear together"
+            )
+        if has_gif_frames and has_slice_grid:
+            raise ValueError(
+                f"{prefix} cannot combine 'gif_frames' with 'slice_grid'/'slice_names'"
             )
         if has_slice_grid:
             slice_grid = item["slice_grid"]
@@ -798,6 +865,23 @@ def load_manifest(path: str) -> dict:
             field_name=f"{prefix} field 'filename'",
             require_extension=True,
         )
+        suffix_lower = filename_path.suffix.lower()
+        if (
+            normalized_background == "transparent"
+            and suffix_lower not in TRANSPARENT_OUTPUT_EXTENSIONS
+        ):
+            raise ValueError(
+                f"{prefix} background='transparent' requires a .png, .webp, "
+                f"or .gif filename, got {fname!r}"
+            )
+        if has_gif_frames and suffix_lower != ".gif":
+            raise ValueError(
+                f"{prefix} field 'gif_frames' requires a .gif filename, got {fname!r}"
+            )
+        if reference_image is not None and reference_image.casefold() == fname.casefold():
+            raise ValueError(
+                f"{prefix} field 'reference_image' cannot reference its own filename {fname!r}"
+            )
         normalized_filename = fname.casefold()
         if normalized_filename in claimed_outputs:
             raise ValueError(
@@ -823,6 +907,34 @@ def load_manifest(path: str) -> dict:
             claimed_outputs[output_name] = (
                 f"slice output {output_name!r} from items[{i}]"
             )
+
+    producer_by_name = {
+        item["filename"].casefold(): i for i, item in enumerate(items)
+    }
+    visit_state: dict[int, int] = {}
+    for i in range(len(items)):
+        if visit_state.get(i, 0) != 0:
+            continue
+        trail: list[int] = []
+        node: int | None = i
+        while node is not None:
+            state = visit_state.get(node, 0)
+            if state == 2:
+                break
+            if state == 1:
+                cycle_start = trail.index(node)
+                cycle_names = " -> ".join(
+                    items[idx]["filename"] for idx in trail[cycle_start:] + [node]
+                )
+                raise ValueError(
+                    f"{path}: cyclic reference_image dependency: {cycle_names}"
+                )
+            visit_state[node] = 1
+            trail.append(node)
+            ref = items[node].get("reference_image")
+            node = producer_by_name.get(ref.casefold()) if ref else None
+        for idx in trail:
+            visit_state[idx] = 2
 
     legacy_parts = []
     if missing_page_role:
@@ -901,8 +1013,11 @@ def _completion_note(saved_path: str, aspect_ratio: str) -> str:
         from PIL import Image
         with Image.open(saved_path) as image:
             width, height = image.size
+            n_frames = getattr(image, "n_frames", 1) if getattr(image, "is_animated", False) else 1
     except (ImportError, OSError):
         return ""
+    if n_frames > 1:
+        return f"  {width}x{height} ({n_frames} frames, requested {aspect_ratio})"
     return f"  {width}x{height} (requested {aspect_ratio})"
 
 
@@ -949,7 +1064,9 @@ def _run_manifest(manifest: dict, manifest_path: str, backend_module, *,
         is_permanent_error,
         is_rate_limit_error,
         retry_after_seconds,
+        safe_print,
         validate_image_file,
+        validate_reference_image,
     )
 
     items = manifest["items"]
@@ -992,6 +1109,9 @@ def _run_manifest(manifest: dict, manifest_path: str, backend_module, *,
     )
 
     queue: list[int] = list(pending_idx)
+    producer_by_name = {
+        it["filename"].casefold(): i for i, it in enumerate(items)
+    }
     ok_count = 0
     fail_count = 0
     current = max(1, initial_concurrency)
@@ -1003,14 +1123,49 @@ def _run_manifest(manifest: dict, manifest_path: str, backend_module, *,
     def _one(idx: int):
         item = items[idx]
         try:
-            saved_path = backend_module.generate(
-                prompt=item["prompt"],
-                aspect_ratio=item["aspect_ratio"],
-                image_size=item.get("image_size", image_size),
-                output_dir=output_dir,
-                filename=item["filename"],  # the backend writes this exact extension
-                model=item.get("model", model),
-            )
+            gen_kwargs: dict[str, object] = {
+                "prompt": item["prompt"],
+                "aspect_ratio": item["aspect_ratio"],
+                "image_size": item.get("image_size", image_size),
+                "output_dir": output_dir,
+                "filename": item["filename"],  # the backend writes this exact extension
+                "model": item.get("model", model),
+            }
+            if "background" in item:
+                if not getattr(backend_module, "SUPPORTS_BACKGROUND", False):
+                    raise ValueError(
+                        "backend does not support per-item 'background' "
+                        f"({item['background']!r}). Use a backend that does "
+                        "(currently: gemini, openai)."
+                    )
+                gen_kwargs["background"] = item["background"].strip().lower()
+            if "reference_image" in item:
+                if not getattr(backend_module, "SUPPORTS_REFERENCE_IMAGE", False):
+                    raise ValueError(
+                        "backend does not support 'reference_image' edits. "
+                        "Use gemini, openai, or qwen with an editing model."
+                    )
+                ref_name = item["reference_image"]
+                dep = producer_by_name.get(ref_name.casefold())
+                if dep is not None:
+                    ref_name = items[dep]["filename"]
+                ref_path = Path(output_dir) / ref_name
+                if not ref_path.is_file():
+                    raise ValueError(
+                        f"reference_image file not found: {ref_path}"
+                    )
+                validate_reference_image(str(ref_path))
+                gen_kwargs["reference_image"] = str(ref_path)
+            if "gif_frames" in item:
+                if not getattr(backend_module, "SUPPORTS_GIF", False):
+                    raise ValueError(
+                        "backend does not support GIF output ('gif_frames'). "
+                        "Use --backend openai (gpt-image-2.6-*)."
+                    )
+                gen_kwargs["gif_frames"] = item["gif_frames"]
+                if "gif_frame_ms" in item:
+                    gen_kwargs["gif_frame_ms"] = item["gif_frame_ms"]
+            saved_path = backend_module.generate(**gen_kwargs)
             saved_path = _materialize_manifest_image(
                 saved_path,
                 Path(output_dir) / item["filename"],
@@ -1028,9 +1183,70 @@ def _run_manifest(manifest: dict, manifest_path: str, backend_module, *,
     defer_rate_limits(True)
     try:
         while queue:
-            batch_size = min(current, len(queue))
-            batch_idx = queue[:batch_size]
-            queue = queue[batch_size:]
+            # Cascade-fail items whose same-manifest reference_image producer is
+            # no longer queued and cannot supply the source file.
+            cascaded = True
+            saved_cascade = False
+            while cascaded and queue:
+                cascaded = False
+                queued_set = set(queue)
+                next_queue: list[int] = []
+                for idx in queue:
+                    item = items[idx]
+                    ref = item.get("reference_image")
+                    dep = producer_by_name.get(ref.casefold()) if ref else None
+                    if dep is not None and dep not in queued_set:
+                        dep_status = items[dep]["status"]
+                        ref_path = Path(output_dir) / items[dep]["filename"]
+                        if dep_status == STATUS_FAILED:
+                            item["status"] = STATUS_FAILED
+                            item["last_error"] = (
+                                f"Reference image '{ref}' unavailable "
+                                "(source item failed)"
+                            )[:500]
+                            fail_count += 1
+                            cascaded = True
+                            saved_cascade = True
+                            print(
+                                f"  [FAIL] {item['filename']}: {item['last_error']}"
+                            )
+                            continue
+                        if dep_status == STATUS_NEEDS_MANUAL and not ref_path.is_file():
+                            item["status"] = STATUS_FAILED
+                            item["last_error"] = (
+                                f"Reference image '{ref}' not found on disk "
+                                "(source item is Needs-Manual)"
+                            )[:500]
+                            fail_count += 1
+                            cascaded = True
+                            saved_cascade = True
+                            print(
+                                f"  [FAIL] {item['filename']}: {item['last_error']}"
+                            )
+                            continue
+                    next_queue.append(idx)
+                queue = next_queue
+            if saved_cascade:
+                save_manifest(manifest_path, manifest)
+            if not queue:
+                break
+
+            queued_set = set(queue)
+            ready: list[int] = []
+            waiting: list[int] = []
+            for idx in queue:
+                ref = items[idx].get("reference_image")
+                dep = producer_by_name.get(ref.casefold()) if ref else None
+                if dep is not None and dep in queued_set:
+                    waiting.append(idx)
+                else:
+                    ready.append(idx)
+            if not ready:
+                break
+
+            batch_size = min(current, len(ready))
+            batch_idx = ready[:batch_size]
+            queue = ready[batch_size:] + waiting
 
             print(
                 f"--- Batch of {batch_size} (concurrency={current}, "
@@ -1062,7 +1278,7 @@ def _run_manifest(manifest: dict, manifest_path: str, backend_module, *,
                             fail_count += 1
                             if global_error:
                                 stopped_for_global_error = True
-                            print(
+                            safe_print(
                                 f"  [FAIL] {item['filename']}: {exc} "
                                 f"(status=Failed; repair {repair_target} before retry)"
                             )
@@ -1087,7 +1303,7 @@ def _run_manifest(manifest: dict, manifest_path: str, backend_module, *,
                                 )[:500]
                                 fail_count += 1
                                 stopped_for_rate_limit = True
-                                print(
+                                safe_print(
                                     f"  [FAIL] {item['filename']}: {exc} "
                                     f"({boundary}; status=Failed)"
                                 )
@@ -1102,7 +1318,7 @@ def _run_manifest(manifest: dict, manifest_path: str, backend_module, *,
                             item["status"] = STATUS_FAILED
                             item["last_error"] = str(exc)[:500]
                             fail_count += 1
-                            print(
+                            safe_print(
                                 f"  [FAIL] {item['filename']}: {exc} "
                                 "(status=Failed; retry or mark Needs-Manual before Executor)"
                             )
@@ -1231,6 +1447,10 @@ def render_manifest_md(manifest: dict) -> str:
             ("Aspect ratio", "aspect_ratio"),
             ("Image size", "image_size"),
             ("Model", "model"),
+            ("Background", "background"),
+            ("Reference image", "reference_image"),
+            ("GIF frames", "gif_frames"),
+            ("GIF frame ms", "gif_frame_ms"),
             ("Slice grid", "slice_grid"),
             ("Slice names", "slice_names"),
             ("Status", "status"),
@@ -1240,7 +1460,7 @@ def render_manifest_md(manifest: dict) -> str:
                 value = "local (legacy default)"
             elif not value and key == "text_policy":
                 value = "none (legacy default)"
-            if value:
+            if value is not None and value != "":
                 lines.append(f"| {label} | {value} |")
         if item.get("last_error"):
             lines.append(f"| Last error | {item['last_error']} |")
@@ -1311,8 +1531,8 @@ def main() -> None:
         help="Model name. Default depends on backend."
     )
     parser.add_argument(
-        "--backend", "-b", default=None, choices=SUPPORTED_BACKENDS,
-        help="Override IMAGE_BACKEND env var."
+        "--backend", "-b", default=None, type=_backend_arg,
+        help="Override IMAGE_BACKEND by name or alias (case-insensitive, see --list-backends)."
     )
     parser.add_argument(
         "--list-backends", action="store_true",
@@ -1341,11 +1561,11 @@ def main() -> None:
         ),
     )
     parser.add_argument(
-        "--reference-image", dest="reference_image", default=None, metavar="PATH",
+        "--reference-image", "--ref", dest="reference_image", default=None, metavar="PATH",
         help=(
             "Source image for image-to-image editing (single-image mode only). "
-            "When set, the prompt is used as the edit instruction. Only backends "
-            "that support editing accept this (currently: gemini, openai). Not "
+            "When set, the prompt is used as the edit instruction. Requires an "
+            "editing model on gemini, openai, or qwen. Not "
             "valid with --manifest / --render-md / --list-backends."
         ),
     )
@@ -1360,6 +1580,14 @@ def main() -> None:
         "--gif-frame-ms", type=_positive_int_arg, default=None, metavar="MS",
         help="GIF frame duration in milliseconds (positive integer; requires --gif-frames; default: 200).",
     )
+    parser.add_argument(
+        "--background", choices=("auto", "opaque", "transparent"), default=None,
+        help=(
+            "Per-request background setting in single-image mode (supported backends: "
+            "gemini, openai; overrides GEMINI_BACKGROUND / OPENAI_BACKGROUND). "
+            "For --manifest, set 'background' per item in JSON."
+        ),
+    )
 
     args = parser.parse_args()
 
@@ -1371,6 +1599,20 @@ def main() -> None:
             )
         except ValueError as exc:
             parser.error(str(exc))
+
+    if args.background is not None:
+        conflicting = [
+            name for name, val in (
+                ("--manifest", args.manifest),
+                ("--render-md", args.render_md),
+                ("--list-backends", args.list_backends),
+            ) if val
+        ]
+        if conflicting:
+            parser.error(
+                "--background is single-image mode only and cannot be "
+                f"combined with {', '.join(conflicting)}. Set 'background' per item in image_prompts.json."
+            )
 
     if args.gif_frames is not None or args.gif_frame_ms is not None:
         conflicting = [
@@ -1407,13 +1649,19 @@ def main() -> None:
             parser.error(
                 "--reference-image requires a prompt to use as the edit instruction."
             )
-        if not os.path.isfile(args.reference_image):
-            parser.error(
-                f"--reference-image file not found: {args.reference_image}"
+        from image_backends.backend_common import validate_reference_image
+
+        try:
+            _reject_image_uri(args.reference_image, "--reference-image")
+            validate_reference_image(
+                args.reference_image,
+                field_name="--reference-image",
             )
+        except (FileNotFoundError, ValueError) as exc:
+            parser.error(str(exc))
 
     if args.list_backends:
-        _print_backend_list()
+        _print_backend_list(args.backend)
         return
 
     if args.render_md:
@@ -1504,8 +1752,7 @@ def main() -> None:
         if not getattr(backend, "SUPPORTS_REFERENCE_IMAGE", False):
             print(
                 f"Error: backend '{backend_name}' does not support image editing "
-                "(--reference-image). Use a backend that does "
-                "(currently: gemini, openai)."
+                "(--reference-image). Use gemini, openai, or qwen with an editing model."
             )
             sys.exit(1)
         gen_kwargs["reference_image"] = args.reference_image
@@ -1521,17 +1768,34 @@ def main() -> None:
         if args.gif_frame_ms is not None:
             gen_kwargs["gif_frame_ms"] = args.gif_frame_ms
 
+    if args.background is not None:
+        if not getattr(backend, "SUPPORTS_BACKGROUND", False):
+            print(
+                f"Error: backend '{backend_name}' does not support --background. "
+                "Use a backend that does (currently: gemini, openai)."
+            )
+            sys.exit(1)
+        if args.background == "transparent" and args.filename is not None:
+            ext = Path(args.filename).suffix.lower()
+            supports_gif = bool(getattr(backend, "SUPPORTS_GIF", False))
+            if ext in {".jpg", ".jpeg", ".bmp"} or (ext == ".gif" and not supports_gif):
+                allowed = ".png, .webp, or .gif (with --gif-frames)" if supports_gif else ".png or .webp"
+                parser.error(
+                    f"--background transparent requires a {allowed} filename "
+                    f"for backend '{backend_name}', got {args.filename!r}."
+                )
+        gen_kwargs["background"] = args.background
+
     try:
         backend.generate(**gen_kwargs)
-    except (ValueError, FileNotFoundError) as e:
-        print(f"Error: {e}")
-        sys.exit(1)
-    except RuntimeError as e:
-        print(f"Error: {e}")
-        sys.exit(1)
     except KeyboardInterrupt:
         print("\n\nInterrupted by user.")
         sys.exit(130)
+    except Exception as e:  # noqa: BLE001 — keep CLI errors concise without SDK tracebacks
+        from image_backends.backend_common import safe_print
+
+        safe_print(f"Error: {e}")
+        sys.exit(1)
 
 
 if __name__ == "__main__":

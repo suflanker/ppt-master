@@ -9,6 +9,8 @@
 - [配置安装目录与工作目录](#配置安装目录与工作目录)
 - [用模板](#用模板)
 - [做出第一份 deck](#做出第一份-deck)
+- [快速模式](#快速模式)
+- [常规模式](#常规模式)
 - [实时预览与可视化修改](#实时预览与可视化修改)
 - [转场与动画](#转场与动画)
 - [旁白与视频](#旁白与视频)
@@ -23,7 +25,7 @@
 
 | 目录 | 它是什么 | 怎样产生 |
 |---|---|---|
-| **Skill 安装目录** | 包含 `SKILL.md`、`requirements.txt`、工作流与脚本的 PPT Master 包 | 完整仓库 clone 或仓库 ZIP 中是 `skills/ppt-master/`；marketplace/plugin 安装或 skill-only release ZIP 则使用自己的安装或解压位置 |
+| **Skill 安装目录** | 包含 `SKILL.md`、`requirements.txt`、工作流与脚本的 PPT Master 包 | 完整仓库 clone 或仓库 ZIP 中是 `skills/ppt-master/`；skill-only release ZIP 中是解压后内层的 `ppt-master/skills/ppt-master/`；marketplace/plugin 安装则使用宿主管理的安装位置 |
 | **工作目录** | 你在 Agent 中打开的、可持久保存且可写的目录 | 完整仓库 clone 或仓库 ZIP 通常使用仓库根目录；skill-only 安装则自行选择，不必是 skill 安装目录 |
 | **活动项目** | 一次生成任务的来源、SVG、报告、备份与导出物所在目录 | Agent 会在 `<工作目录>/projects/<生成的项目名>/` 下初始化，并报告精确路径 |
 
@@ -41,18 +43,50 @@ python3 -m pip install -r "<installed-skill-dir>/requirements.txt"
 
 使用 `npx skills add hugohe3/ppt-master` 还要求本机有可用的 `npx` 命令，通常由 Node.js/npm 提供；仓库没有规定 Node/npm 的最低版本。Host 自带的 `/plugin install` 不走这条 `npx` 路径。安装完成后，从**工作目录**启动 Agent，不要从 host 管理的 skill 缓存目录启动；执行入口会单独解析已安装 skill。安装方式见[快速开始](../../README_CN.md#快速开始)，运行规范见 [`SKILL.md`](../../skills/ppt-master/SKILL.md)。
 
+### 手动单目录 Skill 安装
+
+如果所用 Agent 从本地 `skills/` 目录加载技能（下文记为 `<agent-skills-dir>`），且不走 `npx skills add` 或 `/plugin install`，请**只**安装自包含的 `skills/ppt-master/` 目录，不要把完整仓库直接克隆进 `<agent-skills-dir>/ppt-master/`：
+
+- 仓库根目录对应完整工作区模式（包含 `AGENTS.md` / `CLAUDE.md`、`docs/`、`projects/`），顶层没有 `SKILL.md`（实际位于 `skills/ppt-master/SKILL.md`）。按 `<skill-dir>/SKILL.md` 直接扫描的加载器会漏掉它，同时 `.git/` 和非技能工作区文件也会被带入 `skills/` 目录。在 `<agent-skills-dir>/ppt-master/` 内执行 `git sparse-checkout` 同样会保留 `.git/` 且 `SKILL.md` 仍嵌套在 `skills/ppt-master/` 下。
+
+可选以下两种干净的单目录安装方式：
+
+1. **从纯技能 Release ZIP 提取（推荐——无需 Git，体积最小）**：
+   - 到 [Releases](https://github.com/hugohe3/ppt-master/releases) 页面下载 `ppt-master-skill-*.zip`，使用系统自带解压工具解压（不要让 Agent 逐文件代复制，以免遗漏目录）。
+   - 将解压后内层的整个 `ppt-master/skills/ppt-master/` 文件夹（而非最外层的 `ppt-master/`）复制或移动到 `<agent-skills-dir>/ppt-master/`。
+   - 安装依赖：`python3 -m pip install -r "<agent-skills-dir>/ppt-master/requirements.txt"`（Windows 下若 `python3` 不可用请改用 `python`）。
+2. **可选——从仓库外 Git clone 链接子目录（保留 `update_repo.py` 一键更新）**：
+   - 前提：所用宿主会跟随目录链接，且允许读取 `<agent-skills-dir>` 之外的文件。
+   - 先把完整仓库克隆到 `<agent-skills-dir>` 之外的普通目录（下文记为 `<repo-root>`）。请确认父目录 `<agent-skills-dir>` 已存在且 `<agent-skills-dir>/ppt-master` **尚不存在**（若此前放过旧副本，先移走或删除；否则 `ln -s` 会把链接嵌套建在旧目录里面，PowerShell 目录联接则会直接报错）。
+   - 使用绝对路径仅链接 `<repo-root>/skills/ppt-master`：
+
+   ```bash
+   # macOS / Linux
+   ln -s "<repo-root>/skills/ppt-master" "<agent-skills-dir>/ppt-master"
+   ```
+
+   ```powershell
+   # Windows（PowerShell — 目录联接无需管理员权限）
+   New-Item -ItemType Junction -Path "<agent-skills-dir>\ppt-master" -Target "<repo-root>\skills\ppt-master"
+   ```
+
+   - 安装依赖：`python3 -m pip install -r "<agent-skills-dir>/ppt-master/requirements.txt"`（与 `<repo-root>/requirements.txt` 等价；Windows 下若 `python3` 不可用请改用 `python`）。后续仍可通过 `python3 "<repo-root>/skills/ppt-master/scripts/update_repo.py"` 正常更新。如需通过 `.env` 配置生图或搜索密钥，请放在**工作目录**或 `~/.ppt-master/.env`，不要依赖 `<repo-root>/.env`。
+
+**目录结构快速核验**：确认 `<agent-skills-dir>/ppt-master/SKILL.md` 与 `<agent-skills-dir>/ppt-master/workflows/routing.md` 直接存在于安装目录中，且 `<agent-skills-dir>/ppt-master/` 下不含 `.git` 目录；随后在独立的**工作目录**（不要在 `<agent-skills-dir>` 内）启动 Agent。
+
 ---
 
 ## 用模板
 
 **可选。** 默认走**自由设计**——不需要模板,可以直接跳到下一节。只有当 deck 必须复用品牌身份、沟通与设计方法、固定版式或重复使用的 Deck 应用时,才需要模板。
 
-**复用现成 `.pptx` 有两条路,取决于你想要什么结果:**
+**围绕现成 `.pptx` 有三条路，取决于你想要什么结果：**
 
 | 你想要… | 路径 | 会发生什么 |
 |---|---|---|
-| **用这份 deck 的原生页面壳承载新内容** | Edit Native PPTX | 导入 round-trip 工作区；未改页面逐字节恢复，`page_plan.json` 可选页、重排、重复或省略，且只编辑计划中的页面。 |
-| **先建立可复用设计系统，再生成新 deck** | Create Template → Generate PPTX | 从参考材料创建经过验证的 Brand、Style、Layout 或 Deck 工作区，再创作一份新 deck。新故事、结构与页数都可以不同于来源。 |
+| **保留原 PPT 的原生页面壳，直接填新内容** | Edit Native PPTX | 导入 round-trip 工作区；未改页面逐字节恢复，`page_plan.json` 可选页、重排、重复或省略，且只编辑计划中的页面。 |
+| **一次性借鉴 1～N 份参考 PPT 的风格与版式，按新资料重做** | Generate PPTX + 隔离参考分析 | 把参考 `.pptx` 与新资料一起交给 AI；系统在 `analysis/reference_decks/` 下隔离提取 SVG、色值、字体与缩略图（绝不混入 `sources/`），直接按新内容创作，无需先建模板工作区。 |
+| **沉淀长期可复用的设计系统，供未来反复调用** | Create Template → Generate PPTX | 从参考材料创建经过验证的 Brand、Style、Layout 或 Deck 工作区，再创作一份新 deck。新故事、结构与页数都可以不同于来源。 |
 
 前者：把 `.pptx` 连同素材（或一个主题）给 AI，说「套模板」——见 [Edit Native PPTX 工作流](../../skills/ppt-master/workflows/edit-native-pptx.md)。本节其余部分讲 create-template。
 
@@ -73,7 +107,7 @@ Create Template 会分析参考材料，确认结果属于 Brand、Style、Layou
 | **注册进 skill 库** | `skills/ppt-master/templates/local/<kind>/<id>/` | 由 Git 忽略的个人工作区并注册到本地索引；问“有哪些模板”时会被列出来 |
 | **放在 projects 下** | `projects/<name>/` | 不执行全局注册的共享限定名 spec root；四种 kind 均可共存，结构由 Layout 优先于 Deck |
 
-Default Generate 把模板选择放在 Stage 1，与沟通契约同屏确认；模板不会改写沟通目标，上下文中已有的模板事实（如精确 root 的 kind 与画布）只可影响推荐画布与页数范围。普通请求默认自由设计；用户明确要求模板或提供任意精确 root 时，默认进入模板模式，但界面始终允许切换。未注册 root 会进入指定地址下拉框；与注册 canonical root 完全相同的路径会归回对应 kind 下拉框。只提供一个 root 时可预选它；提供多个 root 时都只作为候选、不预选。完整选择中每个 kind 最多一份；Layout 与 Deck 可以共存，结构由 Layout 提供。多 kind project root 必须原子选择。一次确认同时闭合沟通与模板选择，随后才校验、安装所选 root；最终 Stage 2 才读取安装结果。裸模板名不会被解析为工作区。Project root 可直接被其他项目复用；把其中一项迁入 library 时，需要改变 spec 文件名落点并完成注册。
+**快速模式**直接应用你提供的、可以组合的精确工作区根目录。要求比较多个同类型模板时，AI 会进入**常规模式**，在第一阶段同时确认沟通目标和模板选择。只提供一个根目录时界面可预选它，多个根目录则保留为候选，你也可以切换到自由设计。只写模板名不会自动解析为路径。详见[模板指南](./templates-guide.md)。
 
 ```
 你：用 sources/report.pdf 做 deck,模板用 skills/ppt-master/templates/layouts/presentation_core/
@@ -88,48 +122,51 @@ Default Generate 把模板选择放在 Stage 1，与沟通契约同屏确认；�
 准备好上面的环境和工作目录后，整个流程就三步：
 
 1. **把 Agent 可读取的源材料交给它**——PDF、DOCX、Markdown、网址，或直接粘贴的文字都可以。放在 `<工作目录>/inputs/` 之类的目录即可，不需要先手工创建最终的 `projects/<name>/`。
-2. **在对话里告诉 AI** 要把什么做成 deck。[Default Generate Step 2](../../skills/ppt-master/workflows/generate-pptx.md)或[Quick 初始化](../../skills/ppt-master/workflows/profiles/quick-generate.md)会在工作目录的 `projects/` 下创建活动项目，并报告精确项目路径。存在文件型材料时才导入；直接粘贴的文字保留在对话上下文，不需要导入。Default 随后进入 Stage 1，同时确认沟通契约与自由设计/模板使用；Quick 会跳过这些确认阶段。Default 只附上一个精确工作区 root 时，页面可默认进入模板模式并预选该路径：
+2. **在对话里告诉 AI** 要把什么做成 PPT。[快速模式](../../skills/ppt-master/workflows/profiles/quick-generate.md)会在工作目录的 `projects/` 下创建活动项目，报告精确路径，导入提供的文件，随后直接创作并导出。粘贴的文字保留在对话上下文。
    ```
    你：用 <报告文件路径.pdf> 做一份 PPT
    你：把这份内容做成 PPT：<粘贴你的文字>
    ```
 3. **拿回可编辑的 `.pptx`**。除非显式指定其他输出路径，文件位于 `<活动项目>/exports/<项目名>_<时间戳>.pptx`。完整仓库 clone 或仓库 ZIP 通常对应 `<仓库根目录>/projects/<生成的项目名>/exports/...`；skill-only 安装则对应 `<工作目录>/projects/<生成的项目名>/exports/...`。应以 Agent 报告的活动项目精确路径为准，不要到仓库根目录查找一个没有项目上下文的 `exports/`。
 
-这些术语不是需要你另建的目录。**Stage 1** 会确认沟通契约，即用途、受众、阅读场景、画布/格式，以及自由设计/模板选择。**工作区根目录**是可选的 Brand、Style、Layout 或 Deck 可复用包的根目录，不是活动项目。AI 安装所选工作区后，**Stage 2** 再确认页数、视觉系统、模板应用方式与生产选项。之后内容分析、排版、配图、SVG 生成与导出都由 AI 完成。不想走交互确认，见下方[快速模式](#快速模式)。
+AI 根据你的要求直接开始，无需先选模式。在开场写明你的需求即默认走[快速模式](#快速模式)一步直出；要求前置确认限制条件、指定参考规范文档或先审大纲，则会进入[常规模式](#常规模式)，优先满足审阅与把控需求。
 
 ---
 
 ## 快速模式
 
-默认流程会先进行 Stage 1 的沟通/模板合并确认，再进入最终 Stage 2。不想经过这些交互，就显式要求**快速生成**：
+快速模式是默认流程。你可以在开场说明限制条件，其余事项由 AI 自主决定，直接生成，无需来回确认。
 
 ```
-你：用 sources/report.pdf 快速生成一份 PPT,不用跟我确认
-你：这份内容直接做成 PPT,跳过确认,8 页左右,深色商务风
+你：用 sources/report.pdf 做一份 PPT。
+你：把这份报告做成 8 页左右的深色商务风 PPT。
 ```
 
-**你明确提的照做,你没提的 AI 直接定,不再回来问你。** 第二个例子里的页数和风格照样生效——快速模式省掉的是来回确认,不是你的话语权。Quick 不会真正生成 Default 的三套方向，而是直接执行 Default 会推荐的方向：自由设计时选整体适配度最高者，已安装模板时选最充分表达模板上下文的可行方向。什么都不提，才是全部交给 AI 决定。
+**模板与参考 PPT。** 若使用长期复用的模板工作区，品牌、风格、版式、整套演示文稿每类最多提供一个精确根目录，AI 直接校验并安装（版式/整套模板通常会保留原生母版与占位符结构）。若只是**一次性参考 1～N 份 `.pptx` 的呈现形式和风格**来制作新汇报，直接把参考 PPT 和新资料一起交给 AI 即可——AI 会把参考 PPT 与内容源隔离，调用 `project_manager.py inspect-reference` 转为 SVG、提取精确色值/字体并看缩略图把握风格，按需复用通用底图后直接进入快速生成，无需专门创建模板工作区。
 
-快速模式不会打开 Confirm UI 的模板选择页。每个 kind 最多给出一个精确的
-Brand / Style / Layout / Deck 工作区 root，它会直接校验、安装并使用；没有
-给出精确 root，就直接自由设计。只写模板名或风格词仍然只是设计说明。
-Quick 保持无锁流程，但不丢失模板能力：自由设计及仅 Brand / Style 的输出
-保持 flat；一旦提供 Layout / Deck 工作区，创作 SVG 中的显式 Master /
-Layout / slot 元数据会保留，并编译成可复用原生结构。P01 前，agent 会读取
-全部已安装模板 SVG，并在当前上下文冻结一段自然语言应用方案；不创建确认页
-或 spec 工件。
+**素材。** AI 按需转换来源、补齐事实、准备图片和图标，直接创作可编辑的形状、图表、表格和公式。缺少不可替代的文件时，AI 会请你提供。自动生图或必要切片在重试后仍失败时，AI 会改用可编辑文字、SVG 或已有素材继续生成，并在交付时说明替代情况。
 
-它不跳过能力：来源转换、事实缺口研究、共享美学规范、图片 / 图标准备，以及原生形状 / 图表 / 表格创作仍按需运行。结构性公式直接写成 PowerPoint 原生 marker，不再作为图片素材准备。显式选择的 manual 素材或其他不可替代的文件依赖缺失时，Quick 会阻塞并索取文件；自动 AI 生成或其必需切片路径耗尽时，Quick 会移除失败任务与过期 manifest 条目，改用原生可编辑文字 / SVG 或已经备好的非 AI 素材，继续本次运行，并在最终交接中披露替代结果。
+**交付。** 快速模式先验证草稿再发布。扁平结构的 PowerPoint 主题从成品 SVG 自动提取，快速模式跳过单独的 `svg_final/` 预览步骤。设计决策保留在当前会话，交付前若丢失上下文，需重新开始。交付后可用 `reconstruct-spec` 将成品信息记录到 `analysis/design_spec.as-built.md`，报告无法恢复未记录的设计意图。
 
-快速模式是一次性生成,不是缩短后的可续接流程。它不产生 Strategist 记录、`design_spec.md`、`spec_lock.md` 或替代性的页面计划;内容、设计和资源决策只存在于 AI 的当前上下文。交付前一旦丢失该上下文,就重新运行 Quick。资源 manifest、质量报告、postflight 与冷 Python 审计日志可以保留,但无法还原 AI 为什么这样设计。该 profile 省掉的是交互和持久规划,不是 PPT 能力或预期质量标准。
+[快速模式工作流](../../skills/ppt-master/workflows/profiles/quick-generate.md)
 
-完整说明 → [快速模式 profile](../../skills/ppt-master/workflows/profiles/quick-generate.md)
+---
+
+## 常规模式
+
+要求前置确认限制条件、指定参考规范文档，或在制作前先审阅大纲时，都会启用常规模式。你也可以直接指定常规模式。
+
+第一阶段确认可选的 `reference_doc`（参考规范文档）、基础沟通信息、画布和模板选择。安装所选模板后，第二阶段打开一屏约束板，未指定的维度默认均为「不设限」——你只需填写硬约束（如 `custom_requirements`、页数、图片使用、交付场景或按需展开的视觉限制），并选择是否规划详细大纲，AI 不再提前推荐固定风格方案把你锁死。AI 把确认结果写入 `design_spec.md`，再据此编译 `spec_lock.md`。
+
+说「走常规模式，但由你替我选」，AI 会代你完成两个阶段的选择，在对话中汇总结果，无需打开确认页。
+
+[常规模式工作流](../../skills/ppt-master/workflows/generate-pptx.md)
 
 ---
 
 ## 实时预览与可视化修改
 
-生成过程中会自动打开启动器报告的浏览器预览地址。它优先使用 `http://localhost:5050`，若 `5050` 已被占用则使用下一个空闲端口。
+要求实时预览时，常规模式会在生成过程中打开启动器报告的浏览器预览地址。它优先使用 `http://localhost:6060`，若 `6060` 已被占用则使用下一个空闲端口。
 
 - **实时看着每页渲染**出来。
 - **直接改,无需 AI** —— 选中元素后在右栏改文字、颜色、字体、字号;拖拽即可移动,或用方向键微调(`Shift` = 10px),`Ctrl+Z` 撤销。改动即时预览,点 **Apply changes** 写回 `svg_output/`。
@@ -143,11 +180,7 @@ PPT Master 最初是纯对话设计;可视化编辑是在很多用户提出后�
 
 ## 转场与动画
 
-导出的 deck 用真正的 OOXML 保存**页间转场**和可选的**页内元素对象动画**，
-不是嵌入视频。默认保留 `fade` 页间转场，页内动画为 `none`；只有显式使用
-`-a auto`、203 个原生 `entrance_*` / `emphasis_*` / `path_*` / `exit_*`
-预设之一，或 `animations.json` 才会启用对象动画。29 个旧短名称只保留为兼容
-输入；新的动画选择统一使用带前缀的规范名称。
+快速模式和常规模式在生成普通演示文稿时默认创建 `animations.json`。PowerPoint 使用原生 OOXML 保存页间转场和对象动画。单独调用命令行导出且没有动画配置文件时，默认使用 `fade` 转场，不启用对象动画。整份文稿可使用 `-a auto` 或 203 个 `entrance_*` / `emphasis_*` / `path_*` / `exit_*` 预设之一，29 个旧短名称继续兼容。
 
 动画设置是严格的：未知效果或 Start 模式、非法时序值、缺失的 sidecar 目标都会直接失败，而不会悄悄变成另一种效果。在结果替换现有输出之前，PPT Master 会回读候选包，检查 timing 位置、ID、形状目标、效果、时长和 Start 模式。Microsoft PowerPoint 是动效行为的主要验证目标；其他演示软件可以打开该 PPTX，但对个别动画效果的映射可能不同。
 
@@ -164,7 +197,7 @@ PPT Master 最初是纯对话设计;可视化编辑是在很多用户提出后�
 你：给这个 PPT 生成音频
 ```
 
-旁白默认用 `edge-tts`(约 90 种语区);需要更高质量音色可配置云端 provider。AI 会按 deck 语言推荐音色,生成前只问你一次。
+旁白默认使用 `edge-tts`（约 90 种语区），也可配置云端服务商使用其他音色。快速模式遵循你的要求，自动补齐未指定的设置。常规模式和原生 PPTX 编辑流程一次确认全部设置。
 
 完整说明 → [音频旁白与视频导出](./audio-narration.md)
 
@@ -185,10 +218,10 @@ PPT Master 最初是纯对话设计;可视化编辑是在很多用户提出后�
 | 情况 | 先试这个 |
 |---|---|
 | AI 跑偏或漏了步骤 | 让它重新读 `skills/ppt-master/SKILL.md`、`skills/ppt-master/workflows/routing.md` 和已选路线的权威文档。 |
-| 视觉质量不理想 | 换成大上下文 Kimi K3.1 或 Gemini 模型 + `gpt-image-2.6-sunburst` / `gemini-nano-banana-2.1`——harness 决定下限,模型决定上限。 |
+| 视觉质量不理想 | 指出具体页码，说明希望怎么改。可以附上风格参考图，需要定制配图时再开启 AI 生图。 |
 | 文字溢出或元素重叠 | 重跑那一页,或用实时预览修;详见 [FAQ](./faq.md)。 |
 | 没有生图 API key | Agent host 提供原生生图时直接使用,否则零配置网络图片搜索仍可用;见 [FAQ](./faq.md)。 |
 | 动画或部分效果在别的软件里不对 | Microsoft PowerPoint 是动效行为的主要验证目标。Keynote / WPS / LibreOffice 可以打开 `.pptx`，但可能重新映射或省略个别效果或 Start 语义；动效关键交付应在 PowerPoint 中验证。 |
-| 担心长 deck 撑爆上下文 | 生成可走分段模式;详见 [FAQ](./faq.md)。 |
+| 担心长 deck 撑爆上下文 | 开启常规模式的规范评审，或在新对话说 `继续生成 projects/<项目名>` 续跑；详见 [FAQ](./faq.md)。 |
 
 模型选择、费用、图表可编辑性、自定义模板等,都在 [FAQ](./faq.md) 里。

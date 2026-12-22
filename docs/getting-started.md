@@ -9,6 +9,8 @@ The short path to your first deck, how to use everything around it — templates
 - [Set up the installation and working folders](#set-up-the-installation-and-working-folders)
 - [Start from a template](#start-from-a-template)
 - [Generate your first deck](#generate-your-first-deck)
+- [Quick Mode](#quick-mode)
+- [Guided Mode](#guided-mode)
 - [Live preview & visual edits](#live-preview--visual-edits)
 - [Animations & transitions](#animations--transitions)
 - [Narration & video](#narration--video)
@@ -23,7 +25,7 @@ Before starting the agent, keep these three directories separate:
 
 | Directory | What it is | Where it comes from |
 |---|---|---|
-| **Installed skill directory** | The PPT Master package containing `SKILL.md`, `requirements.txt`, workflows, and scripts | In a full-repository clone or repository ZIP, this is `skills/ppt-master/`; a marketplace/plugin installation or skill-only release ZIP has its own installed or extracted location |
+| **Installed skill directory** | The PPT Master package containing `SKILL.md`, `requirements.txt`, workflows, and scripts | In a full-repository clone or repository ZIP, this is `skills/ppt-master/`; in a skill-only release ZIP, this is the inner `ppt-master/skills/ppt-master/` directory; a marketplace/plugin installation uses its own host-managed location |
 | **Working folder** | A persistent, writable folder that you open in the agent | For a full-repository clone or repository ZIP, normally the repository root; for skill-only installation, choose your own folder—it does not have to be the installed skill directory |
 | **Active project** | One generation run's sources, authored SVG, reports, backups, and exports | The agent initializes it under `<working-folder>/projects/<generated-project-name>/` and reports the exact path |
 
@@ -41,18 +43,50 @@ python3 -m pip install -r "<installed-skill-dir>/requirements.txt"
 
 The `npx skills add hugohe3/ppt-master` installation path also requires a working `npx` command, normally supplied with Node.js/npm; the repository does not specify a Node/npm minimum version. A host's own `/plugin install` command does not use that `npx` path. After installation, start the agent in the **working folder**, not in the host-managed skill cache. The execution entry point resolves the installed skill separately. Installation choices are listed in [Quick Start](../README.md#quick-start); runtime discipline is defined in [`SKILL.md`](../skills/ppt-master/SKILL.md).
 
+### Manual single-directory skill install
+
+If your agent loads skills from a local `skills/` directory (denoted `<agent-skills-dir>` below) and you do not use `npx skills add` or `/plugin install`, install **only** the self-contained `skills/ppt-master/` directory rather than cloning the whole repository directly into `<agent-skills-dir>/ppt-master/`:
+
+- The repository root is a workspace checkout (`AGENTS.md` / `CLAUDE.md`, `docs/`, `projects/`) and has no top-level `SKILL.md` (`SKILL.md` sits at `skills/ppt-master/SKILL.md`), so skill loaders that expect `<skill-dir>/SKILL.md` directly will miss it, while `.git/` and non-skill workspace files are pulled into your `skills/` folder. Running `git sparse-checkout` inside `<agent-skills-dir>/ppt-master/` also keeps `.git/` and leaves `SKILL.md` nested under `skills/ppt-master/`.
+
+Choose one of two clean single-directory layouts:
+
+1. **From the skill-only release ZIP (recommended — no Git, smallest footprint)**:
+   - Download `ppt-master-skill-*.zip` from [Releases](https://github.com/hugohe3/ppt-master/releases) and extract it with your OS archive tool (avoid asking an agent to copy files piecemeal, which can leave an incomplete copy).
+   - Copy or move the entire inner `ppt-master/skills/ppt-master/` folder — not the outer `ppt-master/` directory — to `<agent-skills-dir>/ppt-master/`.
+   - Install dependencies: `python3 -m pip install -r "<agent-skills-dir>/ppt-master/requirements.txt"` (use `python` on Windows if `python3` is unavailable).
+2. **Optional — link from an external Git clone (keeps `update_repo.py` updates working)**:
+   - Requires a host that follows directory links and can read files outside `<agent-skills-dir>`.
+   - Clone the repository to an ordinary folder outside `<agent-skills-dir>` (denoted `<repo-root>` below). Make sure `<agent-skills-dir>` exists and `<agent-skills-dir>/ppt-master` does **not** already exist (move or remove any previous copy first; otherwise `ln -s` nests the link inside the existing directory and PowerShell `Junction` errors).
+   - Link only `<repo-root>/skills/ppt-master` using absolute paths:
+
+   ```bash
+   # macOS / Linux
+   ln -s "<repo-root>/skills/ppt-master" "<agent-skills-dir>/ppt-master"
+   ```
+
+   ```powershell
+   # Windows (PowerShell — directory junction requires no Administrator privileges)
+   New-Item -ItemType Junction -Path "<agent-skills-dir>\ppt-master" -Target "<repo-root>\skills\ppt-master"
+   ```
+
+   - Install dependencies with `python3 -m pip install -r "<agent-skills-dir>/ppt-master/requirements.txt"` (equivalent to `<repo-root>/requirements.txt`; use `python` on Windows if `python3` is unavailable). Later updates continue to work via `python3 "<repo-root>/skills/ppt-master/scripts/update_repo.py"`. If you use a `.env` file for image/search keys, place it in your **working folder** or `~/.ppt-master/.env` rather than relying on `<repo-root>/.env`.
+
+**Quick layout check**: confirm that `<agent-skills-dir>/ppt-master/SKILL.md` and `<agent-skills-dir>/ppt-master/workflows/routing.md` both exist directly inside the installed directory and that no `.git` directory sits there, then start your agent in a separate **working folder** (not inside `<agent-skills-dir>`).
+
 ---
 
 ## Start from a template
 
 **Optional.** By default PPT Master uses **free design** — you don't need a template, and you can skip to the next section. Reach for one when a deck must reuse a brand identity, a communication/design method, a fixed layout set, or a recurring deck application.
 
-**Two ways to reuse an existing `.pptx`, depending on what you want back:**
+**Three ways to work with an existing `.pptx`, depending on what you want back:**
 
 | You want… | Route | What happens |
 |---|---|---|
 | **Use this deck's native slide shells with new content** | Edit Native PPTX | Imports a round-trip workspace; unchanged pages restore byte-for-byte, `page_plan.json` may select/reorder/repeat/omit pages, and only planned pages are edited. |
-| **Build a reusable design system, then generate a new deck** | Create Template → Generate PPTX | Creates a validated Brand, Style, Layout, or Deck workspace from the reference, then authors a fresh deck. The new story, structure, and page count can differ from the source. |
+| **Borrow style/layout from 1–N reference decks for a one-off new deck** | Generate PPTX + isolated reference inspection | Pass the reference `.pptx` file(s) alongside your new material; visual cues, SVGs, colors, fonts, and contact sheets are isolated under `analysis/reference_decks/` (never mixed into `sources/`), and a fresh deck is authored directly without building a reusable template workspace. |
+| **Build a recurring reusable design system, then generate future decks** | Create Template → Generate PPTX | Creates a validated Brand, Style, Layout, or Deck workspace from the reference, then authors a fresh deck. The new story, structure, and page count can differ from the source. |
 
 For the first, give the AI your `.pptx` plus your material (or a topic) and ask it to "fill this deck with the new content" — see the [Edit Native PPTX workflow](../skills/ppt-master/workflows/edit-native-pptx.md). The rest of this section covers create-template.
 
@@ -73,7 +107,7 @@ A created template lives in one of two places:
 | **Registered in the skill library** | `skills/ppt-master/templates/local/<kind>/<id>/` | Git-ignored personal workspace plus local index registration, so it appears when you ask "what templates are available?" |
 | **Under projects** | `projects/<name>/` | A shared qualified-spec root without global registration; all four kinds may coexist, with Layout taking structural precedence over Deck |
 
-Default Generate shows the template choice inside Stage 1, beside the communication contract. A template never rewrites the communication goal; template facts already in context, such as an exact root's kind and canvas, may inform only the recommended canvas and page range. Ordinary requests start with free design; explicit template intent or any exact root starts in template mode, and the user can always switch. To offer another result, supply its exact **workspace-root path** in chat: an unregistered root appears in the specified-root dropdown, while an exact registered match resolves back to its kind dropdown. Exactly one supplied root may be preselected; multiple supplied roots remain unselected candidates. Each kind may appear once; Layout and Deck may coexist, with Layout supplying structure. A multi-kind project root is selected atomically. One confirmation closes communication and template choice together. Only then are selected roots validated and installed; template-aware planning begins in final Stage 2. A bare template name never resolves to a workspace. A project root can be reused directly by another project; moving one contribution into the library changes its spec filename placement and adds registration.
+**Quick Mode** directly applies the compatible workspace roots you supply. Ask to compare templates of the same kind to open the Stage 1 selector in **Guided Mode** alongside the communication goal. A single supplied root may be preselected. Multiple roots remain candidates until you choose. You can switch to free design. A bare template name never resolves to a path. See the [Templates Guide](./templates-guide.md#how-selection-works) for the selection rules.
 
 ```
 You: Make a deck from sources/report.pdf with template skills/ppt-master/templates/layouts/presentation_core/
@@ -88,50 +122,51 @@ Full guide → [Templates Guide](./templates-guide.md)
 Once the environment and working folder above are ready, the whole loop is three steps:
 
 1. **Give the agent source material it can read** — a PDF, DOCX, Markdown file, a URL, or text pasted into chat. A folder such as `<working-folder>/inputs/` is fine; you do not need to pre-create the final `projects/<name>/` directory.
-2. **Tell the AI in chat** what to turn into a deck. [Default Generate Step 2](../skills/ppt-master/workflows/generate-pptx.md) or [Quick initialization](../skills/ppt-master/workflows/profiles/quick-generate.md) creates the active project under the working folder's `projects/` directory and reports its exact path. File-based material is imported when present; pasted text stays in the conversation context and needs no import. Default then opens Stage 1 to confirm the communication contract together with free design or template use; Quick skips those confirmation stages. For Default, add one exact workspace root when you want template mode and that path preselected:
+2. **Tell the AI in chat** what to turn into a deck. [Quick Mode](../skills/ppt-master/workflows/profiles/quick-generate.md) creates the active project under your working folder's `projects/` directory, reports its path, imports any files, and goes straight to authoring and export. Pasted text stays in the conversation.
    ```
    You: Make a deck from <path-to-report.pdf>
    You: Turn this text into a deck: <paste your text>
    ```
 3. **Get an editable `.pptx`** at `<active-project>/exports/<project-name>_<timestamp>.pptx` unless you explicitly requested another output path. For a full-repository clone or repository ZIP this is commonly `<repository-root>/projects/<generated-project-name>/exports/...`; for skill-only installation it is `<working-folder>/projects/<generated-project-name>/exports/...`. Use the exact active-project path reported by the agent rather than looking for an unqualified repository-root `exports/`.
 
-The terms in that flow are not extra folders you must create. **Stage 1** confirms the communication contract—purpose, audience, reading situation, canvas/format—and the free-design/template choice. A **workspace root** is the root directory of an optional reusable Brand, Style, Layout, or Deck package; it is not the active project. The AI installs any selected workspace, then **Stage 2** confirms page count, the visual system, template application, and production choices. From there it handles content analysis, layout, image acquisition, SVG generation, and export. To skip interactive confirmation, see [Quick mode](#quick-mode) below.
+The agent picks the mode from your request without showing a menu. Stating your requirements up front goes straight to [Quick Mode](#quick-mode). Asking to confirm constraints upfront, supply a reference spec document, or review the outline first selects [Guided Mode](#guided-mode), even if you also ask for a quick turnaround.
 
 ---
 
-## Quick mode
+## Quick Mode
 
-The default flow runs its combined Stage-1 communication/template choice followed by final Stage 2. To skip that interaction, explicitly ask for **quick generation**:
+Quick Mode is the default. State any constraints up front. The AI makes the remaining choices without a confirmation round.
 
 ```
-You: Quickly generate a deck from sources/report.pdf — no need to confirm with me
-You: Turn this into a deck, skip the confirmation, about 8 pages, dark corporate look
+You: Make a deck from sources/report.pdf.
+You: Turn this report into about 8 slides with a dark corporate look.
 ```
 
-**Whatever you state explicitly is followed; whatever you leave unspecified the agent decides directly, without coming back to ask.** The page count and the look in the second example still hold — quick mode drops the round trip, not your say. Instead of materializing Default's three directions, Quick directly executes the direction that Default would recommend: the strongest overall fit for free design, or the viable direction most fully expressing installed template context. State nothing, and the agent decides everything.
+**Templates & reference decks.** For recurring reusable templates, supply up to one exact workspace root per kind (Brand, Style, Layout, Deck); the agent validates and installs them directly (Layout or Deck normally yields native Master/Layout/placeholder structure). For a **one-off** deck modeled on 1–N reference `.pptx` files plus new content, simply pass both — the agent keeps reference decks out of `sources/`, runs `project_manager.py inspect-reference` to inspect their SVGs, colors, fonts, and contact sheet, reuses any generic background assets as needed, and generates your new deck directly in one pass without building a full template workspace.
 
-Quick mode never opens the Confirm UI template selector. Give it up to one exact
-Brand / Style / Layout / Deck workspace root per kind and it validates,
-installs, and uses them directly; give it no exact root and it uses free design.
-A bare template name or style phrase is still only a design brief. Quick keeps
-its lockless workflow but preserves template capability: free design and
-Brand / Style-only output stays flat, while a supplied Layout / Deck workspace
-keeps explicit Master / Layout / slot metadata in the authored SVGs and compiles
-it into reusable native structure. Before P01, the agent reads every installed
-template SVG and freezes one natural-language application paragraph in active
-context; no confirmation/spec artifact is created.
+**Materials.** The AI converts sources, researches factual gaps, and prepares images and icons as needed. It authors editable shapes, charts, tables, and math directly. If an irreplaceable file is missing, the AI asks for it. If automated image generation or required slicing fails after retries, it continues with editable text, SVG, or prepared assets and reports the substitution.
 
-It does not skip capabilities: source conversion, research on identified factual gaps, shared aesthetic guidance, image / icon preparation, and native-shape / chart / table authoring still run as needed. Structural formulas are authored directly as native PowerPoint markers rather than prepared as image assets. A missing explicitly selected manual asset or other irreplaceable file dependency blocks until you provide it. If automated AI generation or required dependent slicing is exhausted, Quick removes the failed jobs and stale manifest entries, replans with native editable text/SVG or already-prepared non-AI assets, continues the same run, and reports the replacement in its final handoff.
+**Delivery.** Quick Mode verifies the draft before publishing. It derives the PowerPoint theme for flat decks from finished SVGs and skips the separate `svg_final/` preview. Decisions stay in the current session. If context is lost before delivery, start again. Afterward, `reconstruct-spec` can document the finished deck in `analysis/design_spec.as-built.md`. This report cannot recover unrecorded design intent.
 
-Quick is a one-pass profile, not a shortened resumable workflow. It creates no Strategist record, `design_spec.md`, `spec_lock.md`, or substitute page plan; its content/design/resource decisions exist only in the active AI context. If that context is lost before delivery, start Quick again. Operational manifests, quality reports, postflight, and the cold Python audit log may remain, but they cannot reconstruct why the AI designed the deck that way. The profile reduces interaction and durable planning, not the available presentation toolbox or the intended quality bar.
+[Quick Mode workflow](../skills/ppt-master/workflows/profiles/quick-generate.md)
 
-Full guide → [quick-generate profile](../skills/ppt-master/workflows/profiles/quick-generate.md)
+---
+
+## Guided Mode
+
+Ask to confirm constraints upfront, supply a reference document, or review the outline before authoring. You can also request Guided Mode by name.
+
+Stage 1 confirms optional `reference_doc`, communication inputs, canvas, and template choice. After any selected templates are installed, Stage 2 opens a single-screen constraint board where every unspecified dimension defaults to **Unrestricted** — you only fill hard constraints (such as `custom_requirements`, page count, image usage, delivery purpose, or optional visual locks) and choose whether to plan a detailed outline, without AI-generated style directions locking you in. The agent records your decisions in `design_spec.md` and compiles `spec_lock.md` from it.
+
+“Use Guided Mode and choose for me” delegates both stages to the agent. It summarizes its choices in chat without opening the confirmation page.
+
+[Guided Mode workflow](../skills/ppt-master/workflows/generate-pptx.md)
 
 ---
 
 ## Live preview & visual edits
 
-A browser preview opens at the URL reported by the launcher while the deck is being generated. It prefers `http://localhost:5050` and uses the next free port when `5050` is occupied.
+When you request live preview, Guided Mode opens a browser preview at the URL reported by the launcher while the deck is being generated. It prefers `http://localhost:6060` and uses the next free port when `6060` is occupied.
 
 - **Watch pages render live** as the AI produces them.
 - **Edit directly, no AI** — select an element to change its text, color, font, or size in the side panel; drag it to reposition, or nudge with the arrow keys (`Shift` = 10px). `Ctrl+Z` undoes. Edits preview instantly and write to `svg_output/` when you click **Apply changes**.
@@ -145,12 +180,7 @@ Full guide → [Live Preview Stage](../skills/ppt-master/workflows/stages/live-p
 
 ## Animations & transitions
 
-Exported decks carry page transitions and optional per-element object animations
-as real OOXML—not embedded video. The default is a `fade` page transition with
-**no element animation**; opt in with `-a auto`, one of the 203 native
-`entrance_*` / `emphasis_*` / `path_*` / `exit_*` presets, or an
-`animations.json` sidecar. The 29 former short names remain accepted only as
-compatibility inputs; new animation choices use canonical prefixed names.
+Ordinary generation in Quick Mode and Guided Mode creates `animations.json` by default. PowerPoint stores transitions and object animation as native OOXML. Standalone CLI export without a sidecar defaults to a `fade` transition and no object animation. Use `-a auto` or one of the 203 `entrance_*` / `emphasis_*` / `path_*` / `exit_*` presets for deck-wide effects. The 29 former short names remain valid for compatibility.
 
 Animation settings are strict: unknown effects or Start modes, invalid timing values, and missing sidecar targets fail instead of silently becoming another effect. Before the result replaces an existing output, PPT Master reads the candidate package back and checks timing placement, IDs, shape targets, effects, durations, and Start modes. Microsoft PowerPoint is the primary motion-validation target; other presentation apps can open the PPTX but may map individual animation effects differently.
 
@@ -167,7 +197,7 @@ You: Generate narration for this deck and re-export with audio embedded.
 You: Generate narration audio for this deck
 ```
 
-Narration defaults to `edge-tts` (about 90 locales); optional cloud providers cover higher-quality voices. The AI recommends a voice for the deck's language and asks once before generating.
+Narration defaults to `edge-tts` (about 90 locales). Cloud providers offer additional voices. Quick Mode applies your choices and fills in missing settings automatically. Guided Mode and Edit Native PPTX confirm the settings once.
 
 Full guide → [Audio Narration & Video Export](./audio-narration.md)
 
@@ -188,10 +218,10 @@ The [FAQ](./faq.md) is the living troubleshooting reference — continuously upd
 | Situation | First thing to try |
 |---|---|
 | The AI drifts or forgets a step | Ask it to re-read `skills/ppt-master/SKILL.md`, `skills/ppt-master/workflows/routing.md`, and the selected route authority. |
-| Visual quality disappoints | Switch to a large-context Kimi K3.1 or Gemini model + `gpt-image-2.6-sunburst` / `gemini-nano-banana-2.1` — the harness sets the floor, the model sets the ceiling. |
+| Visual quality disappoints | Point to a specific slide and describe the change you want. Share a visual reference or enable optional AI image generation for custom artwork. |
 | Text overflows or elements overlap | Re-run that page, or fix it in live preview; see the [FAQ](./faq.md). |
 | No image-generation API key | Use the host's native image tool when available; otherwise zero-config web search still works. See the [FAQ](./faq.md). |
 | Animations or some effects look off in another app | Microsoft PowerPoint is the primary motion-validation target. Keynote / WPS / LibreOffice can open the `.pptx`, but may remap or omit individual effects or Start semantics; validate motion-critical delivery in PowerPoint. |
-| A long deck might blow the context window | Generation can run in split mode; details in the [FAQ](./faq.md). |
+| A long deck might blow the context window | Use Guided Mode with Spec Refinement (or open a fresh chat and say `resume execution projects/<project_name>`); details in the [FAQ](./faq.md). |
 
 For model choice, cost, chart editability, custom templates, and more, the [FAQ](./faq.md) is the place to look.

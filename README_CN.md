@@ -17,13 +17,16 @@
 
 [English](./README.md) | 中文
 
+> [!IMPORTANT]
+> **📢 强烈建议升级至 `v8.x` 及以上版本：** 随着新一代大模型推理与视觉能力越来越强，过往依赖重规划与重风格目录的旧架构已经不再适配新模型。`v8.0` 重构了核心工作流与本地 Python 幻灯片引擎——默认一步直出、精简上下文、不再用预设风格框死模型发挥，**用比之前少得多的 Token，生成质量更高、更稳定的原生 PowerPoint**。老用户请尽快拉取更新（见下方[日常更新](#日常更新)）。
+
 > 💼 **我正在寻找新的发展机会。** 投融资背景（CPA · CPV · 咨询工程师），也做 AI 工具与开源产品，各类机会都欢迎交流：[heyug3@gmail.com](mailto:heyug3@gmail.com)，更多见 [hehugo.com](https://www.hehugo.com/)。
 
 > 🆕 **我做了一个建设项目经济评价网站：[cs.hehugo.com](https://cs.hehugo.com/)**——风光储模板现已向所有用户开放，注册即可使用（某商业软件同类模块售价 10 万元）。
 
 ## ❤️ 赞助
 
-本项目由 <a href="https://www.kimi.com/code/?aff=ppt-master">Kimi</a>、<a href="https://www.packyapi.ai/register?aff=ppt-master">PackyCode</a>、<a href="https://apikey.fan/register?aff=PPT-MASTER">APIKEY.FAN</a>、<a href="https://runapi.host/register?aff=WMLJ">RunAPI</a>、<a href="https://modelgo.ai/?utm_source=ppt-master&amp;utm_medium=sponsorship&amp;utm_content=readme01&amp;campaign_id=ppt-master-github&amp;ad_group_id=readme01">ModelGo</a> 等赞助方支持，得以持续免费开源。
+本项目由 <a href="https://www.kimi.com/code/?aff=ppt-master">Kimi</a>、<a href="https://www.packyapi.ai/register?aff=ppt-master">PackyCode</a>、<a href="https://apikey.fan/register?aff=PPT-MASTER">APIKEY.FAN</a>、<a href="https://runapi.site/register?aff=WMLJ">RunAPI</a> 等赞助方支持，得以持续免费开源。
 
 > **[想出现在这里？](SPONSORING_CN.md)**
 
@@ -50,18 +53,14 @@
     <td>感谢 APIKEY.FAN 赞助了本项目！APIKEY.FAN 是一家专业的企业级 AI 中转站，致力于为企业和开发者提供稳定、高效、低成本的 AI 中转服务。平台支持 Claude、OpenAI、Gemini 等主流热门模型，价格低至官方原价的 <strong>7%</strong>。通过<a href="https://apikey.fan/register?aff=PPT-MASTER">本项目专属链接</a>注册，还可享受最高 <strong>永久充值 95 折</strong> 专属优惠。</td>
   </tr>
   <tr>
-    <td width="180"><a href="https://runapi.host/register?aff=WMLJ"><img src="docs/assets/sponsors/runapi.png" alt="RunAPI" width="150"></a></td>
-    <td>感谢 RunAPI 赞助了本项目！RunAPI 是一个高效稳定的 API 平台，一个 API Key 即可访问 OpenAI、Claude、Gemini、DeepSeek、Grok 等 150+ 主流模型，价格低至官方原价的 <strong>1 折</strong>，极其稳定，可无缝兼容 Claude Code 等工具。RunAPI 为 PPT Master 用户提供专属福利：通过<a href="https://runapi.host/register?aff=WMLJ">本项目专属链接</a>注册并联系管理员，即可领取 <strong>￥7 的免费额度</strong>。</td>
-  </tr>
-  <tr>
-    <td width="180"><a href="https://modelgo.ai/?utm_source=ppt-master&amp;utm_medium=sponsorship&amp;utm_content=readme01&amp;campaign_id=ppt-master-github&amp;ad_group_id=readme01"><img src="docs/assets/sponsors/modelgo.svg" alt="ModelGo" width="150"></a></td>
-    <td>感谢 ModelGo 赞助了本项目！ModelGo 是一个稳定、高效的企业级 AI API 聚合平台，一个 API Key 即可调用 Claude、OpenAI、Gemini、DeepSeek 等主流 AI 模型，帮助开发者和企业以更低成本快速构建 AI 应用。ModelGo 为本项目用户提供专属福利：注册即送 $0.5 试用额度，完成首次 API 调用再送 $2，邀请新用户额外获得 $1 奖励！ 平台还提供阶梯式消费返佣机制，用得越多，返得越多，畅享 AI 模型调用。此外，ModelGo 支持 SLA 服务保障、可视化监控面板等企业级功能，保障 API 调用稳定可靠，满足生产环境部署需求。立即访问 <a href="https://modelgo.ai/?utm_source=ppt-master&amp;utm_medium=sponsorship&amp;utm_content=readme01&amp;campaign_id=ppt-master-github&amp;ad_group_id=readme01">ModelGo 官网</a> 注册体验，开启高效 AI 开发！</td>
+    <td width="180"><a href="https://runapi.site/register?aff=WMLJ"><img src="docs/assets/sponsors/runapi.png" alt="RunAPI" width="150"></a></td>
+    <td>感谢 RunAPI 赞助了本项目！RunAPI 是一个高效稳定的 API 平台，一个 API Key 即可访问 OpenAI、Claude、Gemini、DeepSeek、Grok 等 150+ 主流模型，价格低至官方原价的 <strong>1 折</strong>，极其稳定，可无缝兼容 Claude Code 等工具。RunAPI 为 PPT Master 用户提供专属福利：通过<a href="https://runapi.site/register?aff=WMLJ">本项目专属链接</a>注册并联系管理员，即可领取 <strong>￥7 的免费额度</strong>。</td>
   </tr>
 </table>
 
 </details>
 
-> **可编辑早已是及格线——真正拉开差距的是原生深度。** PPT Master 交付的是一份真正的 PowerPoint：母版、原生形状、数据驱动的图表与表格，既不是扁平文本框堆砌，也不是套模板填空。它先替你理顺表达逻辑、再做逐页视觉设计，并且这份原生深度仍在**持续向 PowerPoint 本身靠拢**，逐版本补齐更多原生能力。形态上，它是运行在任意 Agent 工具里的本地工作流：把主题或材料交给 AI，就在本机直接导出 `.pptx`，数据不出本地，不锁定平台与模型。工作原理与能力边界 → [产品定位](#产品定位)。
+> **可编辑早已是及格线——真正拉开差距的是原生深度。** PPT Master 交付的是一份真正的 PowerPoint：主题与母版、原生形状、数据驱动的图表与表格、原生公式与动效，既不是扁平文本框堆砌，也不是套模板填空。默认把内容组织与逐页设计合二为一、一步直出成稿，需要精细把控时也能按需切入「约束优先」的确认模式，并且这份原生深度仍在**持续向 PowerPoint 本身靠拢**。形态上，它是运行在任意 Agent 工具里的本地工作流：把主题或材料交给 AI，就在本机直接导出 `.pptx`，数据不出本地，不锁定平台与模型。工作原理与能力边界 → [产品定位](#产品定位)。
 
 <p align="center">
   <a href="#快速开始"><strong>快速开始</strong></a> ·
@@ -74,51 +73,64 @@
 <table>
   <tr>
     <td align="center" width="33%">
-      <a href="https://hugohe3.github.io/ppt-master-examples/viewer.html?project=ppt169_pixel_breakfast_atlas"><img src="docs/assets/screenshots/preview_pixel_breakfast_atlas.webp" alt="像素风 — 中国早餐图鉴" /></a><br/>
-      <sub><b>像素风</b> — 中国早餐图鉴：AI 像素元素表切片、HUD 面板、Morph 转场与 8-bit 音效</sub>
+      <a href="https://hugohe3.github.io/ppt-master-examples/viewer.html?project=ppt169_ds_01_dunhuang_art&amp;filter=deepseek-flash"><img src="docs/assets/screenshots/preview_ds_01_dunhuang_art.webp" alt="敦煌壁画艺术 — 敦煌色谱（DeepSeek-Flash 实测）" /></a><br/>
+      <sub><b>敦煌壁画艺术</b> — 博物馆策展美学：12 处真实壁画摄影、原生 Excel 图表与表格</sub>
     </td>
     <td align="center" width="33%">
-      <a href="https://hugohe3.github.io/ppt-master-examples/viewer.html?project=ppt169_attention_is_all_you_need"><img src="docs/assets/screenshots/preview_attention_is_all_you_need.webp" alt="技术蓝图 — Attention Is All You Need" /></a><br/>
-      <sub><b>技术蓝图</b> — Transformer 论文深读：结构图、原生公式、备注与动画</sub>
+      <a href="https://hugohe3.github.io/ppt-master-examples/viewer.html?project=ppt169_ds_06_bauhaus_design&amp;filter=deepseek-flash"><img src="docs/assets/screenshots/preview_ds_06_bauhaus_design.webp" alt="包豪斯百年设计史 — BAUHAUS 100（DeepSeek-Flash 实测）" /></a><br/>
+      <sub><b>包豪斯百年设计史</b> — 国际构成主义网格：红黄蓝黑几何视觉与历史建筑图</sub>
     </td>
     <td align="center" width="33%">
-      <a href="https://hugohe3.github.io/ppt-master-examples/viewer.html?project=ppt169_china_telecom_2025"><img src="docs/assets/screenshots/preview_china_telecom_2025.webp" alt="品牌模板 — 中国电信 2025 年业绩解读" /></a><br/>
-      <sub><b>品牌模板</b> — 套用中国电信自有 Deck 模板的业绩汇报，另附原生图表导出版</sub>
+      <a href="https://hugohe3.github.io/ppt-master-examples/viewer.html?project=ppt169_ds_07_quantum_blueprint&amp;filter=deepseek-flash"><img src="docs/assets/screenshots/preview_ds_07_quantum_blueprint.webp" alt="超导量子工程蓝图（DeepSeek-Flash 实测）" /></a><br/>
+      <sub><b>超导量子工程蓝图</b> — 深海蓝工程图纸：全矢量制冷机结构图与原生 Excel 图表</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="33%">
+      <a href="https://hugohe3.github.io/ppt-master-examples/viewer.html?project=ppt169_ds_08_indie_game_launch&amp;filter=deepseek-flash"><img src="docs/assets/screenshots/preview_ds_08_indie_game_launch.webp" alt="独立游戏像素发布会 — 星港纪事（DeepSeek-Flash 实测）" /></a><br/>
+      <sub><b>独立游戏像素发布会</b> — 复古波普刊物风：AI 像素插画、4 张原生 Excel 图表与表格</sub>
+    </td>
+    <td align="center" width="33%">
+      <a href="https://hugohe3.github.io/ppt-master-examples/viewer.html?project=ppt169_ds_02_glp1_biotech&amp;filter=deepseek-flash"><img src="docs/assets/screenshots/preview_ds_02_glp1_biotech.webp" alt="GLP-1 医药投研报告（DeepSeek-Flash 实测）" /></a><br/>
+      <sub><b>GLP-1 医药投研报告</b> — 机构研报范式：原生漏斗结构、Excel 数据图表与表格</sub>
+    </td>
+    <td align="center" width="33%">
+      <a href="https://hugohe3.github.io/ppt-master-examples/viewer.html?project=ppt169_ds_10_garden_ink&amp;filter=deepseek-flash"><img src="docs/assets/screenshots/preview_ds_10_garden_ink.webp" alt="江南园林与宋代山水 — 咫尺千里（DeepSeek-Flash 实测）" /></a><br/>
+      <sub><b>江南园林与宋代山水</b> — 东方宣纸留白美学：实拍园林、古画与原生结构图</sub>
     </td>
   </tr>
 </table>
 
 <p align="center">
-  <sub>每份示例都是一次性生成、未经精修；下载任意一份 .pptx 在 PowerPoint 里打开，是感受真实产出水平最快的方式。<br/><a href="https://hugohe3.github.io/ppt-master-examples/">在线翻看全部示例 →</a> · <a href="https://github.com/hugohe3/ppt-master-examples">示例仓库</a> · <a href="./docs/zh/why-ppt-master.md">为什么选 PPT Master？</a></sub>
+  <strong>以上 6 套示例全部由平价快模型 DeepSeek-Flash（Qoder CLI）单次盲跑直出、未经任何人工精修</strong>——连 DeepSeek 都有这样的生成素质，换上更强的旗舰模型只会更惊艳。<br/>
+  <sub>下载任意一份 .pptx 在 PowerPoint 里打开，是感受真实原生编辑深度最快的方式。<br/><a href="https://hugohe3.github.io/ppt-master-examples/?filter=deepseek-flash"><strong>查看全部 10 套 DeepSeek-Flash 专项实测（含提示词与积分消耗）→</strong></a> · <a href="https://hugohe3.github.io/ppt-master-examples/">全部 77 套在线示例</a> · <a href="https://github.com/hugohe3/ppt-master-examples">示例仓库</a> · <a href="./docs/zh/why-ppt-master.md">为什么选 PPT Master？</a></sub>
 </p>
 
 ---
 
 ## 产品定位
 
-**所谓原生深度，是指你能拿到多少真正的 PowerPoint 对象模型。** 带调节手柄的原生形状与连接符、按需开启的数据驱动图表与表格、完整的文本 / 图片 / 填充 / 效果体系——点开任意元素，都能作为原生 PowerPoint 对象继续编辑；走模板或结构化路线时，还能直接产出带真正母版与版式继承（`p:sldMaster` / `p:sldLayout`）的演示文稿。
+**所谓原生深度，是指你能拿到多少真正的 PowerPoint 对象模型。** 带调节手柄的原生形状与连接符、按需开启的数据驱动图表与表格、原生 OMML 数学公式、完整的文本 / 图片 / 填充 / 效果体系——点开任意元素，都能作为原生 PowerPoint 对象继续编辑。哪怕走自由设计，导出器也会从成品自动提炼真正的 PowerPoint 主题色与字体（`theme1.xml`）；走模板或结构化路线时，还能直接产出带真正母版与版式继承（`p:sldMaster` / `p:sldLayout`）的演示文稿。
 
 这份深度也是**一个持续演进的方向，而非静态清单。** PPT Master 的北极星是不断向 PowerPoint 本身靠拢，逐版本集成更多原生能力，持续缩小「AI 生成」与「手工精做」之间的差距。[PowerPoint ↔ SVG 映射指南](./docs/zh/powerpoint-svg-mapping.md) 逐条、诚实地记录了当前的覆盖范围——其中 SmartArt 是刻意的取舍，而非缺口。
 
-使用方式上，它作为一套工作流运行在具备 Agent 能力的 AI 工具中：只需在对话框里说一句"用这份 PDF 做一份 PPT"，它就会在本机完成分析、设计与导出，生成原生可编辑的 `.pptx`。全程无需写代码，你只做三件事——装 Python、装一个 AI 工具、把材料放进来。
+使用方式上，它作为一套工作流运行在具备 Agent 能力的 AI 工具中：只需在对话框里说一句"用这份 PDF 做一份 PPT"，默认就会以**快速模式**在本机一步完成资料分析、页面创作、渲染核验与 `.pptx` 导出；需要提前确认硬约束、指定参考规范文档或先审大纲时，再按需切入**常规模式**。全程无需写代码，你只做三件事——装 Python、装一个 AI 工具、把材料放进来。
 
-从源材料生成新演示文稿是主管线，但不是唯一路线：PPT Master 还能从你的参考资料中提炼可复用的品牌 / 风格 / 版式 / 成品模板，把新内容填进已有的 `.pptx` 并保留原设计，或为成品文稿追加原生转场、动画和旁白——每条路线都有明确的保留契约。每项能力怎么用 → [快速入门](./docs/zh/getting-started.md)。
+从源材料生成新演示文稿是主管线，但不是唯一路线：PPT Master 还支持**照着 1～N 份参考 `.pptx` 的风格与版式按新资料重新制作（绝不混入旧内容）**、从参考资料提炼长期复用的品牌 / 风格 / 版式 / 成品模板、保留原壳把新内容填进已有的 `.pptx`，或为成品文稿追加原生转场、动画和旁白——每条路线都有明确的保留契约。每项能力怎么用 → [快速入门](./docs/zh/getting-started.md)。
 
 在这份原生深度之上，这个形态还带来三个承诺：
 
 - **成本透明可控** — 工具免费开源，唯一成本是你自己的 AI 模型用量，不在此之外增加任何订阅费用
 - **数据不出本地** — 除与 AI 模型的对话及你主动启用的搜索、生图、语音服务外，全流程在你的电脑上完成
-- **不锁定平台** — 任何具备 Agent 能力的 AI 工具均可驱动；Kimi、Gemini、GPT、Claude 等模型均可使用
+- **不锁定平台** — Agent 由你选，DeepSeek、Kimi、Gemini、GPT、Claude 等主流模型都能用，既支持轻量快模型，也支持长上下文旗舰模型
 
 为什么选它、以及它不适合的场景 → [为什么选 PPT Master](./docs/zh/why-ppt-master.md)；这些承诺背后的长期能力边界 → [项目定位与能力边界](./docs/zh/project-positioning.md)。
 
 > [!IMPORTANT]
 > ### 这是一个工具，不是一个许愿池
-> `harness + model = agent`——PPT Master 只负责工作流，产出上限由模型决定。推荐 **Kimi K3.1（或 Gemini）大上下文窗口（~100 万 token）+ AI 生图（`gpt-image-2.6-sunburst` 或 Google `gemini-nano-banana-2.1`）**；其他模型能跑通流程，但有质量差距。
+> **主流模型都能胜任，而且 `v8.0` 让它们发挥得更稳、更省 Token。** 新一代本地 Python 幻灯片引擎承担了网格排版、中日韩与西文字宽精准测算、39 种数据图/信息图与地图绘制，让内嵌 Excel 数据的图表和原生表格与预览保持同步，并在正式发布前自动先出草稿、渲染检查再落盘。
 >
-> 也别指望一把就拿到完美成品。它的价值是帮你把大部分枯燥的活儿干掉，剩下的打磨交给你——做原生可编辑的 PPT，本就是为了让你接着改，而不是甩给你一张改不动的图。**廉价模型做不出推荐配置的效果，这是模型的差距，不是 PPT Master 的 bug。** 模型越便宜，要补的人工就越多；效果不理想，先升级模型，再对照[快速入门](./docs/zh/getting-started.md)和[示例工程](https://hugohe3.github.io/ppt-master-examples/)检查用法。
->
-> token 消耗高是这个方案的取舍，不是缺陷：工具本身免费开源，但模型的 token 费用由你自己承担；这个方案用更多的 token 换逐页设计的效果和原生可编辑性。想要不付出投入，却拿到极好的效果，这就是许愿，目前实现不了；如果这个取舍不适合你，其他技术路线的工具或手动制作都是合适的选择。
+> PPT Master 免费开源，帮你做完繁琐的排版与工程封装；你可以专心核对内容，在 PowerPoint 里逐个调整形状、图表和表格。上方 [DeepSeek-Flash 生成的 10 套示例](https://hugohe3.github.io/ppt-master-examples/?filter=deepseek-flash)（旧版架构下 Qoder 实测错峰约 24 积分、高峰约 60 积分）已经验证了平价快模型的下限，升级到 `v8.x` 后上下文更精简、发挥更自由，换上 Kimi K3.1、Gemini、GPT、Claude 等旗舰模型在处理超长文档或高要求汇报时上限更高。以照片为主的演示文稿还可按需结合联网搜图或 AI 生图补足视觉素材。
 
 ---
 
@@ -184,7 +196,7 @@ Windows 需要一些额外步骤（PATH 设置、执行策略等）。我们为 
 
 **📖 [Windows 安装指南](./docs/zh/windows-installation.md)** — 从零到跑通第一份 PPT，10 分钟搞定。
 
-简要流程：从 [python.org](https://www.python.org/downloads/) 下载 Python → **安装时勾选 "Add to PATH"** → 完成，依赖安装见第 3 步。
+简要流程：从 [python.org](https://www.python.org/downloads/) 下载标准 **64-bit（x64）** 版 Python 3.10–3.14（Windows 11 on ARM 设备也请选 x64 或按上方指南建独立 x64 虚拟环境）→ **安装时勾选 "Add to PATH"** → 完成，依赖安装见第 3 步。
 </details>
 
 <details>
@@ -227,9 +239,9 @@ PPT Master 在**任何具备 agent 能力**（可读写文件、执行命令、�
 | **IDE 插件 / 扩展** | [Claude Code](https://claude.ai/code)（VS Code / JetBrains 扩展）、[GitHub Copilot](https://github.com/features/copilot)、[Cline](https://cline.bot/)、通义灵码 等 | 装在 VS Code / JetBrains 等宿主里使用 |
 | **CLI agent** | [Claude Code](https://claude.ai/code) CLI、[Codex CLI](https://github.com/openai/codex)、Gemini CLI 等 | 终端里运行，适合脚本化 / 远程 / 服务器场景 |
 
-> **模型推荐**：追求最佳效果，语言模型选 **[Kimi K3.1](https://www.kimi.com/code/?aff=ppt-master)**（或 Gemini）驱动流程，搭配 AI 生图 —— **`gpt-image-2.6-sunburst`**（OpenAI）或 **`gemini-nano-banana-2.1`**（Google）。本项目赞助商 Kimi Code 支持按量调用，很适合上手。
+> **模型选择** — 主流模型都能用。看重性价比，可以试试 **Qoder CLI 上的 DeepSeek-Flash**。处理长文档，推荐 **[Kimi K3.1](https://www.kimi.com/code/?aff=ppt-master)**、Gemini、GPT 或 Claude。本项目赞助商 Kimi Code 支持按量调用。需要 AI 生图时，可选 OpenAI 的 `gpt-image-2.6-sunburst`、Google 的 `gemini-nano-banana-3`，或通过阿里云百炼（DashScope）使用 Qwen Image。
 
-**🔑 想用 Gemini / GPT / Claude 但还没有渠道？** 本项目赞助商 **[PackyCode](https://www.packyapi.ai/register?aff=ppt-master)**、**[APIKEY.FAN](https://apikey.fan/register?aff=PPT-MASTER)**、**[RunAPI](https://runapi.host/register?aff=WMLJ)** 与 **[ModelGo](https://modelgo.ai/?utm_source=ppt-master&utm_medium=sponsorship&utm_content=readme01&campaign_id=ppt-master-github&ad_group_id=readme01)** 均支持按量调用 Gemini、GPT、Claude 等主流模型，无需订阅、支持国内支付，并为本项目用户提供专属优惠（详情见页首）。
+**🔑 想用 Gemini / GPT / Claude 但还没有渠道？** 本项目赞助商 **[PackyCode](https://www.packyapi.ai/register?aff=ppt-master)**、**[APIKEY.FAN](https://apikey.fan/register?aff=PPT-MASTER)** 与 **[RunAPI](https://runapi.site/register?aff=WMLJ)** 均支持按量调用 Gemini、GPT、Claude 等主流模型，无需订阅、支持国内支付，并为本项目用户提供专属优惠（详情见页首）。
 
 **🔀 手上有多个渠道？** 拿到多家的 API Key 后，[cc-switch](https://github.com/farion1231/cc-switch)（跨平台桌面应用）可以一键切换 Claude Code、Codex、Gemini CLI 等工具的 API 供应商，免去手动改配置。
 
@@ -254,7 +266,7 @@ pip install -r requirements.txt
 **方式 B — 下载 ZIP**（无需安装 Git，适合快速体验）：
 [GitHub](https://github.com/hugohe3/ppt-master) → **Code → Download ZIP** · [AtomGit](https://atomgit.com/hugohe3/ppt-master) → **克隆/下载 → 下载ZIP**（中国大陆地区访问 GitHub 下载不便时用这个，网速更快）；解压后同样用 `pip install -r requirements.txt` 装依赖。ZIP 没有 Git 历史，不能自动 `git pull`（更新见下）。
 
-如果完整仓库下载失败、或嫌体积太大，可以改到 [Releases](https://github.com/hugohe3/ppt-master/releases) 页面下载纯技能包 `ppt-master-skill-*.zip`（约 23 MB，功能完整，但不含内置示例 deck）。
+如果完整仓库下载失败、或嫌体积太大，可以改到 [Releases](https://github.com/hugohe3/ppt-master/releases) 页面下载纯技能包 `ppt-master-skill-*.zip`（约 23 MB，仅含完整技能文件）。若要手动装入 Agent 的 `skills/` 目录，请复制解压后内层的 `ppt-master/skills/ppt-master/` 文件夹（不要放最外层解压目录），详见[快速入门](./docs/zh/getting-started.md#手动单目录-skill-安装)。
 
 #### 日常更新
 
@@ -285,7 +297,7 @@ pip install -r requirements.txt
 > /plugin install ppt-master@ppt-master
 > ```
 >
-> 上述两种安装方式都只会拉取 skill 文件本身（不含完整仓库），后处理脚本仍需在安装目录跑 `pip install -r requirements.txt`。
+> 上述两种安装方式都只会拉取 skill 文件本身（不含完整仓库），后处理脚本仍需在包含 `SKILL.md` 的目录安装依赖（插件根 `skills/` 下运行 `python3 -m pip install -r "ppt-master/requirements.txt"`；单目录 skill 安装则运行 `python3 -m pip install -r requirements.txt`）。
 
 ### 4. 开始创作
 
@@ -303,55 +315,28 @@ pip install -r requirements.txt
 你：请根据以下内容制作成 PPT：[粘贴你的文字内容...]
 ```
 
-默认流程下（除非显式要求快速生成），AI 会先确认设计规范：
+**默认使用[快速模式](./docs/zh/getting-started.md#快速模式)一步直出。** AI 遵循你明确提出的要求，自主决定其余设计细节，一次完成资料分析、页面创作、验证和 PPTX 导出。
+
+**需要前置确认约束或审大纲时，AI 会进入[常规模式](./docs/zh/getting-started.md#常规模式)。** 你可以要求先确认限制条件、指定参考规范文档，或在创作前先审阅大纲。
 
 ```
-AI：好的，先确认设计规范：
-   [模板] B) 自由设计
-   [格式] PPT 16:9
-   [页数] 8-10 页
-   ...
+你：用 projects/q3-report/sources/report.pdf 做一份 5 页 PPT，先确认我的限制要求并给我看大纲，确认后再制作。
 ```
 
-AI 全程处理——内容分析、视觉设计、SVG 生成、PPTX 导出。
+> **输出说明**　可直接编辑的原生 DrawingML 成品保存在 `exports/<name>_<timestamp>.pptx`。常规模式还会单独生成 `svg_final/` 页面预览。图表和表格默认导出为可逐形状编辑的对象。加 `--native-charts-and-tables` 可得到带数据源、支持**编辑数据**的 PowerPoint 原生图表和表格，文件名后缀为 `_native_charts_tables.pptx`。公式编译为 PowerPoint 2010+ 可编辑的 OMML。备份、备注、动画、旁白与兼容性详见[常见问题](./docs/zh/faq.md)。
 
-**快速生成（跳过来回确认）：** 显式说明即可，AI 直接进入创作与导出。
-
-```
-你：用 projects/q3-report/sources/report.pdf 快速生成一份 5 页 PPT，不用跟我确认
-```
-
-你明确提的照做，你没提的由 AI 直接定，不再回来问你。它仍会转换来源、补齐事实、应用共享视觉基线，并按需使用图片 / 图标 / 原生形状 / 图表 / 表格 / PowerPoint 原生行内或块级公式——省掉的是交互与持久规划，不是 PPT 能力。它是不可续接的一次性生成，也不会产生 `svg_final/` 预览。完整说明 → [快速模式](./docs/zh/getting-started.md#快速模式)。
-
-> **输出说明：** 成品保存为 `exports/<name>_<timestamp>.pptx`，是可直接编辑的原生 DrawingML；默认流程还会在 `svg_final/` 生成自包含的页面预览。图表和表格默认导出为可逐形状编辑的对象；加 `--native-charts-and-tables` 可得到带数据源、支持**编辑数据**的 PowerPoint 原生 Chart / Table 对象，另存为 `_native_charts_tables.pptx`。公式编译为 PowerPoint 2010+ 可编辑的 OMML。备份、备注 / 动画 / 旁白开关，以及非 PowerPoint 客户端的边界 → [常见问题](./docs/zh/faq.md)。
-
-> **已有一份想复用的 `.pptx`？** 把 deck 连同素材给 AI，说「套模板」即可——Edit Native PPTX 会保留原设计，逐字节保留未改页面，只编辑选中页面，支持选页/重排，并可添加讲稿或旁白。详见 [常见问题](./docs/zh/faq.md) 与 [工作流](./skills/ppt-master/workflows/edit-native-pptx.md)。
+> **已有现成的 `.pptx`？** 三种常见诉求直接说人话即可：① 保留原壳填新内容或改选定页 → 说「填进这份 PPT / 套原壳」（逐字节保留未改页面）；② **一次性参考 1～N 份 PPT 的风格与版式，按新资料重做** → 把参考 PPT 与新资料一起发给 AI（自动隔离提取视觉风格，绝不混入旧内容）；③ 要沉淀长期复用的模板工作区 → 说「做成可复用模板」。详见[常见问题](./docs/zh/faq.md)。
 
 > **遇到问题？** AI 迷失上下文时，让它先读 `skills/ppt-master/SKILL.md`；其他问题查看 **[常见问题](./docs/zh/faq.md)** — 涵盖模型选择、排版问题、导出异常等，基于真实用户反馈持续更新。
 
 ### 5. 图片获取（可选）
 
-非用户自带图片有两条路径，可在同一份 deck 里按图混用：
+非用户自带图片支持 **AI 生图** 与 **网络搜图** 两条路径，可在同一份 deck 里按题材混用：
 
-**A) AI 生图** — Agent host 提供原生生图工具时可直接使用；也可通过 `image_gen.py` 配置 `IMAGE_BACKEND` 和供应商 `*_API_KEY`。host-native 生图不需要另配供应商生图 API Key，直接要求 Agent 使用自身生图工具即可。`python3 skills/ppt-master/scripts/image_gen.py --list-backends` 查看供应商后端清单。OpenAI 后端当前默认 `gpt-image-2.6-sunburst`。
+- **AI 生图（默认 `auto`）**：优先调用已配置的供应商 API（`.env` 中配置 `IMAGE_BACKEND` 与对应 `*_API_KEY`，OpenAI 默认 `gpt-image-2.6-sunburst`）；未配置 API 或调用失败时，自动回落到 Agent 宿主原生生图工具（零额外 Key），也可显式指定 `api` / `host-native` / `manual`。运行 `python3 skills/ppt-master/scripts/image_gen.py --list-backends` 查看全部后端。
+- **网络搜图（按题材分流）**：泛化商业图、纹理与氛围场景走 `image_search.py --batch`（零配置可用 Openverse / Wikimedia，配免费 `PEXELS_API_KEY` / `PIXABAY_API_KEY` 质量更稳）；**具名真实人物、地标建筑、特定艺术品与真实产品**优先通过宿主网页搜索定位可核验的官方/媒体高清图，**严禁用 AI 伪造真实人物或真实产品照**。许可与必要署名由流水线自动处理。
 
-**B) 网络图片搜索** — `image_search.py`。**零配置**可用；建议配置 `PEXELS_API_KEY` / `PIXABAY_API_KEY`（都免费申请）以获得稳定的高质量结果：
-
-- 不配置时只使用 Openverse / Wikimedia Commons，适合作为兜底，但容易出现构图随意、清晰度不稳定的图片
-- 配置后默认搜索链会追加 Pexels / Pixabay，现代商业摄影、人物、办公、生活方式和插画类图片质量明显更稳定
-- 许可自动处理：默认把 CC0、公有领域、Pexels / Pixabay 免署名许可、CC BY、CC BY-SA 一起纳入候选；选中需署名的图片时，Executor 会在该幻灯片自动添加小字署名。只有明确不能出现署名时，才使用 `--strict-no-attribution` 限制为免署名图片
-- 对视觉要求高的封面、产品图、人物图和品牌场景，优先级建议：用户自带高清素材 / AI 生图 > 配置 Pexels / Pixabay 的网络搜索 > 零配置网络搜索
-
-上面提到的 API Key 统一通过 `.env` 配置。clone 安装可以用 `cp .env.example .env`；skill marketplace 安装建议使用持久的用户级配置：
-
-```bash
-mkdir -p ~/.ppt-master
-cp /path/to/installed/ppt-master/.env.example ~/.ppt-master/.env
-```
-
-PPT Master 会优先读取当前进程环境变量，然后按顺序读取第一个存在的 `.env`：当前工作目录、skill 安装目录（如 `~/.agents/skills/ppt-master/.env`）、clone 仓库根目录、`~/.ppt-master/.env`。
-
-> 完整说明：[`image-generator.md`](./skills/ppt-master/references/image-generator.md)（AI）·[`image-searcher.md`](./skills/ppt-master/references/image-searcher.md)（网络）。
+API Key 统一放在 `.env`（clone 用 `cp .env.example .env`；skill marketplace 建议放在 `~/.ppt-master/.env`，加载优先级：进程环境变量 → 当前工作目录 → skill 目录 → clone 根目录 → `~/.ppt-master/.env`）。完整说明见 [常见问题](./docs/zh/faq.md)、[`image-generator.md`](./skills/ppt-master/references/image-generator.md) 与 [`image-searcher.md`](./skills/ppt-master/references/image-searcher.md)。
 
 ---
 
@@ -427,9 +412,7 @@ PPT Master 目前主要由我开发维护。每个新模板、Bug 修复、文�
 &nbsp;
 <a href="https://apikey.fan/register?aff=PPT-MASTER"><img src="docs/assets/sponsors/apikey-fan.png" alt="APIKEY.FAN" height="40" /></a>
 &nbsp;
-<a href="https://runapi.host/register?aff=WMLJ"><img src="docs/assets/sponsors/runapi.png" alt="RunAPI" height="40" /></a>
-&nbsp;
-<a href="https://modelgo.ai/?utm_source=ppt-master&amp;utm_medium=sponsorship&amp;utm_content=readme01&amp;campaign_id=ppt-master-github&amp;ad_group_id=readme01"><img src="docs/assets/sponsors/modelgo.svg" alt="ModelGo" height="40" /></a>
+<a href="https://runapi.site/register?aff=WMLJ"><img src="docs/assets/sponsors/runapi.png" alt="RunAPI" height="40" /></a>
 &nbsp;
 <a href="https://m.do.co/c/547f129aabe1"><img src="https://opensource.nyc3.cdn.digitaloceanspaces.com/attribution/assets/PoweredByDO/DO_Powered_by_Badge_blue.svg" alt="Powered by DigitalOcean" height="40" /></a>
 

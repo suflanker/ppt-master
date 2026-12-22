@@ -309,6 +309,14 @@ def save_image_bytes(image_bytes: bytes, path: str, content_type: str = None) ->
                     if image is not source:
                         image.close()
                     image = converted
+            elif target_format == "WEBP" and (
+                "A" in image.getbands()
+                or "transparency" in getattr(image, "info", {})
+            ) and image.mode != "RGBA":
+                converted = image.convert("RGBA")
+                if image is not source:
+                    image.close()
+                image = converted
             save_options = {"quality": 90, "optimize": True} if target_format == "JPEG" else {}
             image.save(path, format=target_format, **save_options)
         finally:
@@ -320,6 +328,74 @@ def save_image_bytes(image_bytes: bytes, path: str, content_type: str = None) ->
     print(f"  File saved to: {path}")
     report_resolution(path)
     return path
+
+
+_HEIF_BRANDS = {
+    b"heic", b"heix", b"hevc", b"hevx",
+    b"heim", b"heis", b"hevm", b"hevs",
+    b"mif1", b"msf1",
+}
+
+
+def _has_heif_signature(header: bytes) -> bool:
+    """Return True when bytes start with an ISO BMFF ftyp box naming a HEIC/HEIF brand."""
+    if len(header) < 12 or header[4:8] != b"ftyp":
+        return False
+    box_size = int.from_bytes(header[:4], "big")
+    if box_size == 1:
+        if len(header) < 20:
+            return False
+        box_size = int.from_bytes(header[8:16], "big")
+        brand_offset = 16
+    else:
+        brand_offset = 8
+    limit = len(header) if box_size == 0 else min(len(header), box_size)
+    if limit < brand_offset + 4:
+        return False
+    if header[brand_offset:brand_offset + 4] in _HEIF_BRANDS:
+        return True
+    for pos in range(brand_offset + 8, limit - 3, 4):
+        if header[pos:pos + 4] in _HEIF_BRANDS:
+            return True
+    return False
+
+
+def validate_reference_image(path: str, *, field_name: str = "reference_image") -> str:
+    """Require an existing non-empty file that looks like a readable image."""
+    image_path = Path(path)
+    if not image_path.is_file():
+        raise FileNotFoundError(f"{field_name} file not found: {path}")
+    try:
+        with open(image_path, "rb") as f:
+            header = f.read(64)
+    except OSError as exc:
+        raise ValueError(f"{field_name} could not be read: {path}: {exc}") from exc
+    if not header:
+        raise ValueError(f"{field_name} must be an image file (file is empty): {path}")
+    if _has_heif_signature(header):
+        return str(image_path)
+    if HAS_PIL:
+        try:
+            with PILImage.open(image_path):
+                return str(image_path)
+        except (OSError, ValueError, SyntaxError) as exc:
+            raise ValueError(
+                f"{field_name} must be an image file, got {path}"
+            ) from exc
+    if detect_image_extension(header) is not None:
+        return str(image_path)
+    raise ValueError(f"{field_name} must be an image file, got {path}")
+
+
+def validate_image_bytes(image_bytes: bytes) -> None:
+    """Decode the result before a bad or truncated response can overwrite an output."""
+    if not HAS_PIL:
+        raise RuntimeError("Install Pillow to verify generated images: pip install Pillow")
+    try:
+        with PILImage.open(io.BytesIO(image_bytes)) as image:
+            image.load()
+    except (OSError, ValueError, SyntaxError, PILImage.DecompressionBombError):
+        raise ValueError("The generated image is empty, damaged or unreadable.") from None
 
 
 def validate_image_file(path: str) -> str:
@@ -507,8 +583,29 @@ def _error_status_code(exc: Exception) -> int | None:
         if isinstance(value, str) and value.isdigit():
             return int(value)
 
-    match = _HTTP_ERROR_STATUS.search(str(exc))
+    match = _HTTP_ERROR_STATUS.search(_error_text_for_classification(exc))
     return int(match.group(1)) if match else None
+
+
+def safe_print(text: str) -> None:
+    """Print text without raising UnicodeEncodeError on narrow stdout encodings."""
+    try:
+        print(text)
+    except UnicodeEncodeError:
+        print(text.encode("ascii", errors="replace").decode("ascii"))
+
+
+def _error_text_for_classification(exc: Exception) -> str:
+    """Return lowercased exception text without injected diagnostic tags."""
+    seen: set[int] = set()
+    cur: Exception | None = exc
+    while cur is not None and id(cur) not in seen:
+        seen.add(id(cur))
+        raw = getattr(cur, "_classification_text", None)
+        if isinstance(raw, str):
+            return raw.lower()
+        cur = cur.__cause__
+    return str(exc).lower()
 
 
 def is_global_permanent_error(exc: Exception) -> bool:
@@ -524,7 +621,7 @@ def is_global_permanent_error(exc: Exception) -> bool:
     if error_name in _GLOBAL_PERMANENT_ERROR_TYPES:
         return True
 
-    err_str = str(exc).lower()
+    err_str = _error_text_for_classification(exc)
     return any(marker in err_str for marker in _GLOBAL_PERMANENT_ERROR_MARKERS)
 
 
@@ -549,7 +646,7 @@ def is_permanent_error(exc: Exception) -> bool:
     if error_name in _ITEM_PERMANENT_ERROR_TYPES:
         return True
 
-    err_str = str(exc).lower()
+    err_str = _error_text_for_classification(exc)
     return any(marker in err_str for marker in _ITEM_PERMANENT_ERROR_MARKERS)
 
 
@@ -558,7 +655,7 @@ def is_rate_limit_error(exc: Exception) -> bool:
     if is_permanent_error(exc):
         return False
 
-    err_str = str(exc).lower()
+    err_str = _error_text_for_classification(exc)
     status_code = getattr(exc, "status_code", None)
     error_code = getattr(exc, "code", None)
     response = getattr(exc, "response", None)
@@ -631,13 +728,24 @@ def retry_delay(attempt: int, rate_limited: bool, exc: Exception = None) -> int:
     return 5
 
 
-def download_image(url: str, path: str, headers: dict = None, timeout: int = 180) -> str:
-    """Download an image URL and save it to disk."""
+def download_image(url: str, path: str, headers: dict = None, timeout: int = 180,
+                   *, verify_image: bool = False, public_only: bool = False) -> str:
+    """Download an image, optionally restricting direct URLs to public hosts."""
+    if public_only:
+        from public_http import get
+    else:
+        get = requests.get
     try:
-        response = requests.get(url, headers=headers or {}, timeout=timeout)
+        response = get(url, headers=headers or {}, timeout=timeout)
         response.raise_for_status()
     except requests.RequestException as exc:
         raise _RetryableBackendError(f"Image download failed: {exc}") from exc
+    if public_only:
+        media_type = response.headers.get("Content-Type", "").partition(";")[0].strip().lower()
+        if media_type and not media_type.startswith("image/") and media_type != "application/octet-stream":
+            raise ValueError(f"Expected a direct image URL, received Content-Type {media_type!r}")
+    if verify_image:
+        validate_image_bytes(response.content)
     return save_image_bytes(
         response.content,
         path,
@@ -685,6 +793,7 @@ def http_error(response: requests.Response, label: str) -> RuntimeError:
         body = body[:500] + "..."
     error = RuntimeError(f"{label} failed ({response.status_code}): {body}")
     error.retry_after = _parse_retry_after(getattr(response, "headers", None))
+    error._classification_text = str(error)
     return error
 
 

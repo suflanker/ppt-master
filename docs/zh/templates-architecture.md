@@ -128,7 +128,7 @@ Deck 编码的是**一类可重复演示**，而不只是预先组合好的 Bran
 
 ## 二、各分类的 `design_spec.md` 结构定义
 
-字段集只规定**必须写**的部分。「非必要不表明」——当前结构定义没列出的字段，不写。
+约束优先模板原则：每种类型只规定**最小必需核心** + **可选锁定章节**——该模板不打算锁定的维度直接省略，留给下游生成保持 `unrestricted`（不设限）。
 
 ### Brand 结构定义
 
@@ -138,21 +138,21 @@ Deck 编码的是**一类可重复演示**，而不只是预先组合好的 Bran
 ---
 brand_id: <slug>
 kind: brand
-summary: <一句话描述用途，含主色>
-primary_color: "<HEX>"
+summary: <一句话描述用途>
+primary_color: "<HEX>"   # 仅包含 II. Color Scheme 时必填
 ---
 ```
 
-**正文章节**（身份段全集）
+**正文章节**（`I. Brand Overview` + `II`–`VI` 中至少 1 个锁定章节；未限制章节省略）
 
-| 节 | 标题 | 必写字段 |
+| 节 | 标题 | 必填性与字段 |
 |---|---|---|
-| I | Brand Overview | Brand Name / Use Cases / Tone |
-| II | Color Scheme | role / HEX / provenance（`fact` 官方真值 \| `approx` 推导）/ notes |
-| III | Typography | role / family / weight |
-| IV | Logo | file / form / usage + clearspace 与组合规则 |
-| V | Voice & Tone | formality / person / emoji / abbreviation 策略 |
-| VI | Icon Style | preference（stroke / filled / duotone …）+ 推荐字库 |
+| I | Brand Overview | **必写** — Brand Name / Use Cases / Tone / Sources |
+| II | Color Scheme | 可选 — role / HEX / provenance（`fact` \| `approx` \| `user`）/ notes |
+| III | Typography | 可选 — role / family / weight |
+| IV | Logo | 可选 — file / form / usage + clearspace 与组合规则 |
+| V | Voice & Tone | 可选 — formality / person / emoji / abbreviation 策略 |
+| VI | Icon Style | 可选 — preference（stroke / filled / duotone …）+ 推荐字库 |
 
 **不允许出现**：canvas viewBox、page types、SVG roster——这些是 layout 的职责。
 
@@ -169,17 +169,17 @@ keywords: [tag1, tag2, tag3]
 ---
 ```
 
-**正文章节**（方向/方法段）
+**正文章节**（`I. Style Overview` + `II`–`VI` 中至少 1 个实质方向章节；未限制章节省略）
 
-| 节 | 标题 | 必写内容 |
+| 节 | 标题 | 必填性与内容 |
 |---|---|---|
-| I | Style Overview | 名称、宽泛适用语境、复用意图与来源；不绑定受众/结果 |
-| II | Communication Method | mode 候选、论证流、页面信息纪律与证据纪律 |
-| III | Page Role Vocabulary | 开放角色及其沟通任务、证据义务和构图倾向；不规定顺序/页数 |
-| IV | Evidence & Data Expression | 主张/证据、事实/假设/含义/建议区分，以及图表/表格/来源规则 |
-| V | Visual System Defaults | visual-style 候选、构图、密度、装饰、节奏及可选色彩/字体 fallback |
-| VI | Image & Icon Direction | 渲染、使用与处理方向；不写 inventory 或逐页映射 |
-| VII | Review Focus | 仅在用户另行开启 visual review 后追加的检查点 |
+| I | Style Overview | **必写** — 名称、宽泛适用语境、复用意图与来源；不绑定受众/结果 |
+| II | Communication Method | 可选 — 可选 mode 候选、论证流、页面信息纪律与证据纪律 |
+| III | Page Role Vocabulary | 可选 — 开放角色及其沟通任务、证据义务和构图倾向；不规定顺序/页数 |
+| IV | Evidence & Data Expression | 可选 — 主张/证据及图表/表格/来源规则 |
+| V | Visual System Defaults | 可选 — 可选 visual-style 候选、构图、密度、装饰、节奏及可选色彩/字体 fallback |
+| VI | Image & Icon Direction | 可选 — 渲染、使用与处理方向；不写 inventory 或逐页映射 |
+| VII | Review Focus | 可选 — 仅在用户另行开启 visual review 后追加的检查点 |
 
 Style 不写 SVG，也不拥有 Brand 官方身份、Deck 应用契约、canvas、页数/
 顺序、Master/Layout/placeholder 结构或逐页资源。其色彩与字体只是可覆盖
@@ -253,19 +253,19 @@ primary_color: "<HEX>"
 
 **正文章节**（应用契约 + 一体化身份/结构）
 
-| 节 | 标题 | 归属段 |
+| 节 | 标题 | 归属段与必填性 |
 |---|---|---|
-| I | Template Overview | 应用段 |
-| II | Color Scheme | 身份段 |
-| III | Typography | 身份段；只有使用共享默认字体栈时才省略 |
-| IV | Signature Design Elements | 模板特有的身份图形与可复用结构语法 |
-| V | Page Roster | 结构段 |
-| VI | Assets | 身份/支撑资产；无资产时省略 |
-| VII | Placeholder Overrides | 结构词汇；无覆盖时省略 |
+| I | Template Overview | **必写** — 应用段 |
+| II | Color Scheme | 可选（锁定身份配色时写入；前置元数据 `primary_color` 仍为 Deck 必填）— 身份段 |
+| III | Typography | 可选 — 字体留给下游不设限时省略 |
+| IV | Signature Design Elements | **必写** — 模板特有的身份图形与可复用结构语法 |
+| V | Page Roster | **必写** — 结构段 |
+| VI | Assets | 可选 — 身份/支撑资产；无资产时省略 |
+| VII | Placeholder Overrides | 可选 — 结构词汇；无覆盖时省略 |
 
-Template Overview 写明可重复演示类型、目标受众与结果、交付/阅读假设及代表性叙事或页面角色。Page Roster 只需如实描述每个原型的 Master/Layout/slot 合同、视觉特征、用途和容量，不得添加必需/可选/可重复或固定/可替换/仅示例政策；当前 Strategist 会按实际内容推导这些决定。
+Template Overview 写明可重复演示类型、目标受众与结果、交付/阅读假设及代表性叙事或页面角色。Page Roster 只需如实描述每个原型的 Master/Layout/slot 合同、视觉特征、用途和容量，不得添加必需/可选/可重复或固定/可替换/仅示例政策；常规模式由 Strategist、快速模式由当前代理按实际内容推导这些决定。
 
-可移植 canvas 字段、`page_count` 和显式 SVG roster 承载其余结构合同。通用间距、字号比例、SVG 和 placeholder 规则保持集中管理，不复制进每个 deck spec。省略条件章节只表示“采用共享默认值或没有资产”，不表示该段改由其他 kind 所有。
+可移植 canvas 字段、`page_count` 和显式 SVG roster 承载其余结构合同。通用间距、字号比例、SVG 和 placeholder 规则保持集中管理，不复制进每个 deck spec。省略条件章节只表示“留给下游不设限或没有资产”，不表示该段改由其他 kind 所有。
 
 ---
 
@@ -273,7 +273,7 @@ Template Overview 写明可重复演示类型、目标受众与结果、交付/�
 
 每种类型在 `templates/{brands,styles,layouts,decks}/` 下都有 Git 跟踪的内置索引，并可在 `templates/local/{brands,styles,layouts,decks}/` 下拥有个人索引；两层的 `*_index.json` 文件名和结构相同。每份索引对应其所在目录下的直属工作区 root。发现时按 kind 合并两层，不扫描目录；同 ID 条目保留各自 root 并显示内置/本地标签，不互相覆盖。注册时拒绝跨层 ID 冲突。
 
-索引字段只保留 Strategist 选择可复用 workspace 所需的信息。Visualization 采用另一条边界：规划读取客观的 [`chart-vocabulary.md`](../../skills/ppt-master/templates/charts/chart-vocabulary.md) 与 [`table-vocabulary.md`](../../skills/ppt-master/templates/tables/table-vocabulary.md)，[`charts_index.json`](../../skills/ppt-master/templates/charts/charts_index.json) 和 [`tables_index.json`](../../skills/ppt-master/templates/tables/tables_index.json) 只保留为机器 registry。定性 Structure 没有 index，因为 Executor 会根据当前页关系现场生成。
+工作区索引只保留 Strategist 选择可复用模板所需的字段。规划页内可视化时读取 [33 项图表参考](../../skills/ppt-master/templates/charts/chart-vocabulary.md)和 [6 项表格参考](../../skills/ppt-master/templates/tables/table-vocabulary.md)。机器索引 [`charts_index.json`](../../skills/ppt-master/templates/charts/charts_index.json) 和 [`tables_index.json`](../../skills/ppt-master/templates/tables/tables_index.json) 的 `meta.total` 统计规范引用。校验命令为 24 项返回静态 SVG 路径，为 15 项返回生成器信息。其中 11 种图表和 3 种表格由 [`data_visual_svg.py`](../../skills/ppt-master/scripts/docs/data-visual.md) 生成，`chart/word_cloud` 复用已有的[词云布局模块](../../skills/ppt-master/scripts/docs/diagram-fragment.md#wordcloud)。定性 Structure 没有 index，因为 Executor 会根据当前页关系现场生成。
 
 这些索引只覆盖全局库范围。项目根工作区有意不进入任何一层索引，仍可通过显式 `projects/<name>/` 路径使用。单项在 project 与 library 之间移动时，保留结构定义与素材路由，但改变限定名/裸 spec 落点和索引注册。
 
@@ -368,7 +368,7 @@ Stage 1 确认已注册和/或指定工作区根目录后，确认后的 apply �
 
 ### 片段所有权在读取时解析
 
-消费方——Default 的最终 Stage 2，或 Quick 在创作前的当前 agent——读取全部已装
+消费方——常规模式的第二阶段或快速模式创作前的当前代理——读取全部已装
 spec；若 Layout/Deck 拥有结构，还要读取全部已安装 SVG 原型，然后在上下文中解析下列片段：
 
 | 片段 | 起始所有者 |
@@ -403,8 +403,8 @@ Logo / Voice / Icon Style 五段从 brand 拿，**不做字段级混搭**（即�
 ### 选择冲突
 
 完整选择中每个 kind 最多一份；Layout 与 Deck 可以同时存在，结构由 Layout
-优先提供。指定的多 kind root 必须原子选择，只能与 kind 不重叠的已注册 root 共存。Default 在 Stage-1
-选择器和服务端回执中拒绝冲突；Quick 要求先在 chat 中缩小精确 root 集合。
+优先提供。指定的多 kind root 必须原子选择，只能与 kind 不重叠的已注册 root 共存。常规模式在 Stage-1
+选择器和服务端回执中拒绝冲突；快速模式要求先在对话中缩小精确 root 集合。
 安装阶段不会平均同 kind spec，也不会按路径顺序替用户选择。
 
 ### 可追溯性
@@ -416,7 +416,7 @@ Logo / Voice / Icon Style 五段从 brand 拿，**不做字段级混搭**（即�
 
 ## 五、与 Generate PPTX Stage 1 的关系
 
-Default Generate 的 [Step 3](../../skills/ppt-master/workflows/generate-pptx.md#step-3-template-candidate-preparation)
+常规模式的 [Step 3](../../skills/ppt-master/workflows/generate-pptx.md#step-3-template-candidate-preparation)
 只准备候选输入。Stage 1 把沟通契约与可切换的自由设计/使用模板选择同屏呈现。
 普通请求默认自由设计并收起详细控件；明确要求使用模板或提供任意精确 root 时
 默认展开模板模式。只提供一个 root 时会预选，多 root 仍只作为未选候选。裸
@@ -438,9 +438,9 @@ apply 阶段解析一份 library 裸 spec 或全部 project 限定名 spec；根
 
 安装模板不会让沟通问题消失。Stage 1 把同一份开放式沟通契约与模板选择同时确认，但两者相互独立：沟通目标（受众、意图、结果、核心信息、交付场景与成品后续生命）只来自当前请求、源材料事实、对话约束和项目初始化状态；上下文中已有的模板事实只可影响推荐画布与页数范围，与项目初始化不同的画布是 Stage 1 中可见的决定。Stage 1 完成且所选模板安装后，最终 Stage 2 才读取该状态，并确认完整方案与制作计划。Brand 提供身份约束、结构仍然自由；Style 提供方法和视觉默认值候选并保持 flat；Layout 提供结构能力；Deck 提供描述性的可复用应用语境供对照，但不充当当前项目契约。Style-only 时 Strategist 不读取原型，固定写入 `template_reuse_scope: style` 与 flat 结构；其他情况读取全部有效原型（有 Layout 时用 Layout，否则用 Deck）和当前内容，生成页面/原型计划，并把 `mirror`、`layout` 或 `style` 记录为内部导出值。按 mirror 创建的工作区因此只提供原样复用能力，不会强制使用。
 
-Default 仍提供三套符合模板约束的设计方向。其中的推荐方向是最充分表达解析后模板上下文的可行方案；另外两套只在模板和用户留白的维度上变化。Quick 不生成候选集，而是直接执行同一套推荐规则。
+常规模式会把已安装模板锁定的维度预填进第二阶段约束板，并将模板与用户均未设限的维度保持为「不设限」——不再预读风格目录，也不再生成三套 AI 设计方向。快速模式则直接继承模板已锁定的约束，在一轮创作中自由完成其余开放维度的设计。
 
-Default 确认一段自然语言 `template_application`；Quick 形成同样的决策，但只冻结在当前上下文。用户明确要求优先；否则 agent 根据内容与完整 SVG roster 判断，没有更强理由时默认按参照型使用。参照型、增强型、替换型只是描述性范式，不是固定字段；任何针对单个原型的例外必须写出精确 SVG 文件名。运行时选择不改变模板结构能力：自由设计及仅 Brand/Style 的输出保持 flat；Layout/Deck 输出保留显式 Master/Layout/slot 元数据，除非用户明确要求只参考视觉并舍弃结构。Confirm UI 显示自由设计/使用模板和这段文本，但不显示内部复用/遵循字段。规划语义由 `references/strategist.md` 与 `references/strategist-template.md` 负责；Default 的持久机器结构由 `templates/schemas/spec_lock.schema.json` 负责，Quick 则直接校验全页 SVG 结构合同。
+常规模式确认一段自然语言 `template_application`。快速模式形成同样的决策，但只冻结在当前上下文。用户明确要求优先；否则 agent 根据内容与完整 SVG roster 判断，没有更强理由时默认按参照型使用。参照型、增强型、替换型只是描述性范式，不是固定字段；任何针对单个原型的例外必须写出精确 SVG 文件名。运行时选择不改变模板结构能力：自由设计及仅 Brand/Style 的输出保持 flat；Layout/Deck 输出保留显式 Master/Layout/slot 元数据，除非用户明确要求只参考视觉并舍弃结构。Confirm UI 显示自由设计/使用模板和这段文本，但不显示内部复用/遵循字段。规划语义由 `references/strategist.md` 与 `references/strategist-template.md` 负责；常规模式的编译锁结构由 `templates/schemas/spec_lock.schema.json` 负责，快速模式则直接校验全页 SVG 结构合同。
 
 ---
 

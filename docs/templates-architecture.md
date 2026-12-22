@@ -45,7 +45,7 @@ native_structure_mode: structured
 ...
 ---
 
-# templates/decks/中国电信/templates/design_spec.md
+# templates/decks/<deck-id>/templates/design_spec.md
 ---
 kind: deck
 native_structure_mode: structured
@@ -161,7 +161,7 @@ authorship, so a source outside that boundary must either use `standard` /
 
 ## 2. `design_spec.md` schema per kind
 
-The schema only specifies the **required** fields. "Don't write what isn't necessary" — if a field isn't listed here, don't add it.
+Constraint-first template rule: every kind defines a minimal required core plus **optional** locked sections — omit any dimension this template does not intentionally lock so downstream Generate keeps it `unrestricted`.
 
 ### Brand schema
 
@@ -171,21 +171,21 @@ The schema only specifies the **required** fields. "Don't write what isn't neces
 ---
 brand_id: <slug>
 kind: brand
-summary: <one-line use cases, including primary color>
-primary_color: "<HEX>"
+summary: <one-line use cases>
+primary_color: "<HEX>"   # required only when II. Color Scheme is present
 ---
 ```
 
-**Body sections** (full identity segment)
+**Body sections** (`I. Brand Overview` + at least one locked section from `II`–`VI`; omit unrestricted sections)
 
-| § | Title | Required fields |
+| § | Title | Status & fields |
 |---|---|---|
-| I | Brand Overview | Brand Name / Use Cases / Tone |
-| II | Color Scheme | role / HEX / provenance (`fact` official truth \| `approx` derived) / notes |
-| III | Typography | role / family / weight |
-| IV | Logo | file / form / usage + clearspace and lockup rules |
-| V | Voice & Tone | formality / person / emoji / abbreviation policy |
-| VI | Icon Style | preference (stroke / filled / duotone …) + recommended libraries |
+| I | Brand Overview | **Required** — Brand Name / Use Cases / Tone / Sources |
+| II | Color Scheme | Optional — role / HEX / provenance (`fact` \| `approx` \| `user`) / notes |
+| III | Typography | Optional — role / family / weight |
+| IV | Logo | Optional — file / form / usage + clearspace and lockup rules |
+| V | Voice & Tone | Optional — formality / person / emoji / abbreviation policy |
+| VI | Icon Style | Optional — preference (stroke / filled / duotone …) + recommended libraries |
 
 **Forbidden**: canvas viewBox, page types, SVG roster — those are layout's responsibility.
 
@@ -202,17 +202,17 @@ keywords: [tag1, tag2, tag3]
 ---
 ```
 
-**Body sections** (direction/method segment)
+**Body sections** (`I. Style Overview` + at least one substantive direction section from `II`–`VI`; omit unrestricted sections)
 
-| § | Title | Required content |
+| § | Title | Status & content |
 |---|---|---|
-| I | Style Overview | Name, broad best fit, reusable intent, and sources; no bound audience/outcome |
-| II | Communication Method | Preferred mode seed, argument flow, page-message discipline, and evidence discipline |
-| III | Page Role Vocabulary | Open roles with communication jobs, evidence obligations, and composition tendencies; no order/count |
-| IV | Evidence & Data Expression | Claim/evidence rules, fact/assumption/implication/recommendation distinction, chart/table/source guidance |
-| V | Visual System Defaults | Visual-style seed, composition, density, decoration, rhythm, and optional fallback palette/type defaults |
-| VI | Image & Icon Direction | Rendering, usage, and treatment guidance without an inventory or page mapping |
-| VII | Review Focus | Extra checks used only when the user separately enables visual review |
+| I | Style Overview | **Required** — Name, broad best fit, reusable intent, and sources; no bound audience/outcome |
+| II | Communication Method | Optional — optional mode seed, argument flow, page-message discipline, and evidence discipline |
+| III | Page Role Vocabulary | Optional — open roles with communication jobs, evidence obligations, and composition tendencies; no order/count |
+| IV | Evidence & Data Expression | Optional — claim/evidence rules, chart/table/source guidance |
+| V | Visual System Defaults | Optional — optional visual-style seed, composition, density, decoration, rhythm, and optional fallback palette/type defaults |
+| VI | Image & Icon Direction | Optional — rendering, usage, and treatment guidance without an inventory or page mapping |
+| VII | Review Focus | Optional — extra checks used only when the user separately enables visual review |
 
 Style writes no SVG and never owns official Brand identity, Deck application,
 canvas, page count/order, Master/Layout/placeholder structure, or page-specific
@@ -292,27 +292,27 @@ primary_color: "<HEX>"
 
 **Body sections** (application + integrated identity/structure)
 
-| § | Title | Segment |
+| § | Title | Segment & status |
 |---|---|---|
-| I | Template Overview | Application |
-| II | Color Scheme | Identity |
-| III | Typography | Identity; omit only when the shared default stack is used |
-| IV | Signature Design Elements | Template-specific identity motifs and reusable structural grammar |
-| V | Page Roster | Structure |
-| VI | Assets | Identity/supporting assets; omit when none |
-| VII | Placeholder Overrides | Structure vocabulary; omit when none |
+| I | Template Overview | **Required** — Application |
+| II | Color Scheme | Optional (when identity palette is locked; frontmatter `primary_color` stays required on Deck) — Identity |
+| III | Typography | Optional — omit when typography stays unrestricted downstream |
+| IV | Signature Design Elements | **Required** — Template-specific identity motifs and reusable structural grammar |
+| V | Page Roster | **Required** — Structure |
+| VI | Assets | Optional — Identity/supporting assets; omit when none |
+| VII | Placeholder Overrides | Optional — Structure vocabulary; omit when none |
 
 Template Overview identifies the recurring presentation family, intended
 audiences and outcomes, delivery/reading assumptions, and representative
 narrative or page roles. Page Roster factually describes each prototype's
 Master/Layout/slot contract, visual character, intended role, and capacity. It
 must not assign required/optional/repeatable or fixed/replaceable/example-only
-policy; Strategist derives those decisions for the current content.
+policy; Guided Mode Strategist or Quick Mode's active agent derives those decisions for the current content.
 
 Portable canvas fields, `page_count`, and the explicit SVG roster carry the
 rest of the structure contract. General spacing, font-ratio, SVG, and
 placeholder rules remain centralized and are not copied into each deck spec.
-Omitted conditional sections mean “shared default or no asset”, not “another
+Omitted conditional sections mean “left unrestricted downstream or no asset”, not “another
 kind owns this segment”.
 
 ---
@@ -321,7 +321,7 @@ kind owns this segment”.
 
 Each kind has a tracked built-in index under `templates/{brands,styles,layouts,decks}/` and an optional personal index under `templates/local/{brands,styles,layouts,decks}/`, with the same `*_index.json` name and schema. Each index maps to workspace roots directly under its own directory. Discovery merges both layers by kind without scanning directories; same-ID entries retain distinct roots and display a built-in/local label rather than overriding each other. Registration rejects cross-layer ID collisions.
 
-Index fields contain only what Strategist needs to select a reusable workspace. Visualization uses a separate boundary: planning reads the objective [`chart-vocabulary.md`](../skills/ppt-master/templates/charts/chart-vocabulary.md) and [`table-vocabulary.md`](../skills/ppt-master/templates/tables/table-vocabulary.md), while [`charts_index.json`](../skills/ppt-master/templates/charts/charts_index.json) and [`tables_index.json`](../skills/ppt-master/templates/tables/tables_index.json) remain machine registries. Qualitative Structure has no index because Executor generates it from page relationships.
+Workspace indexes carry the fields Strategist needs for reuse. For page-local visualizations, planning reads [33 Chart references](../skills/ppt-master/templates/charts/chart-vocabulary.md) and [six Table references](../skills/ppt-master/templates/tables/table-vocabulary.md). The machine registries [`charts_index.json`](../skills/ppt-master/templates/charts/charts_index.json) and [`tables_index.json`](../skills/ppt-master/templates/tables/tables_index.json) count canonical keys in `meta.total`. Validation returns an SVG path for 24 references and generator metadata for 15. [`data_visual_svg.py`](../skills/ppt-master/scripts/docs/data-visual.md) covers 11 charts and three tables. The existing [word cloud solver](../skills/ppt-master/scripts/docs/diagram-fragment.md#wordcloud) handles `chart/word_cloud`. Qualitative Structure has no index because Executor generates it from page relationships.
 
 These indexes cover library scope only. A project-root workspace is intentionally absent from both layers and remains usable through its explicit `projects/<name>/` path. Moving one contribution between project and library preserves its schema and asset routing, but changes qualified/bare spec placement and index registration.
 
@@ -421,7 +421,7 @@ ownership.
 
 ### Segment ownership is resolved while reading
 
-The consuming role — Default final Stage 2, or Quick's agent before authoring —
+In Guided Mode at Stage 2 or in Quick Mode before authoring, the agent
 reads every installed spec and, when Layout/Deck owns structure, every installed
 SVG prototype, then resolves these segments in context:
 
@@ -466,8 +466,8 @@ field-level syntax.
 
 The complete selection contains at most one contribution per kind. Layout and
 Deck may coexist; Layout owns structure. A specified multi-kind root is atomic
-and may coexist only with registered roots of non-overlapping kinds. Default rejects conflicts in the
-Stage-1 selector and server receipt; Quick requires a narrower exact-root set
+and may coexist only with registered roots of non-overlapping kinds. Guided Mode rejects conflicts in the
+Stage-1 selector and server receipt. Quick Mode requires a narrower exact-root set
 in chat. Installation never averages same-kind specs or chooses by path order.
 
 ### Traceability
@@ -481,7 +481,7 @@ directory listing, not a merge reconstruction.
 
 ## 5. Relationship with Generate PPTX Stage 1
 
-Default Generate [Step 3](../skills/ppt-master/workflows/generate-pptx.md#step-3-template-candidate-preparation)
+Guided Mode [Step 3](../skills/ppt-master/workflows/generate-pptx.md#step-3-template-candidate-preparation)
 only prepares candidate input. Stage 1 presents the communication contract and
 the switchable free-design/template choice together. Ordinary requests start in
 free design with detailed controls collapsed; explicit template intent or any
@@ -511,9 +511,9 @@ Bitmaps share the workspace `images/` pool and template SVGs reference them thro
 
 Installing a template does not narrow away the communication question. Stage 1 confirms the same open communication contract together with, but independently from, the template choice. The communication goal (audience, intent, outcome, core message, delivery context, and afterlife) comes only from the current request, source facts, conversation constraints, and project initialization; template facts already in context may inform only the recommended canvas and page range, and a canvas that differs from project initialization is a visible Stage-1 decision. Only after Stage 1 closes and any selection is installed does final Stage 2 inspect that state and confirm the complete solution and production plan. Brand supplies identity constraints while structure stays free; Style supplies method and visual-default seeds while remaining flat; Layout exposes structural capability; Deck contributes descriptive reusable application context for comparison, not the current project's contract. For Style-only use, Strategist does not look for prototypes and deterministically records `template_reuse_scope: style` with flat structure. It otherwise inspects every effective prototype—Layout when present, otherwise Deck—and current content, then authors one page/prototype plan and records `mirror`, `layout`, or `style` only as internal exporter values. A mirror-authored workspace therefore enables literal reuse but never forces it.
 
-Default still presents three template-compliant design directions. The Recommended direction is the viable one that most fully expresses the resolved template context; the other two vary only dimensions left open by that context and the user. Quick materializes no candidate set and directly executes that same recommended-direction rule.
+Guided Mode pre-fills the installed template's locked dimensions on the Stage 2 constraint board while leaving every dimension left open by the template and the user **Unrestricted** — without browsing style catalogs or proposing three AI-authored directions. Quick Mode applies the installed template's locked constraints directly and designs open dimensions freely in one pass.
 
-Default confirms one natural-language `template_application` paragraph; Quick
+Guided Mode confirms one natural-language `template_application` paragraph. Quick Mode
 freezes the same decision only in active context. Explicit user wording wins,
 otherwise the agent decides from content and the complete SVG roster, with
 reference-led use as the fallback. Reference, augment-only, and
@@ -525,7 +525,7 @@ user explicitly requests visual-only use. Confirm UI exposes Free design / Use
 templates and the prose field, but not internal reuse/adherence fields. Planning
 semantics live in `references/strategist.md` and
 `references/strategist-template.md`; `templates/schemas/spec_lock.schema.json`
-owns the durable Default machine structure, while Quick validates the all-page
+defines the compiled lock structure in Guided Mode. Quick Mode validates the all-page
 SVG structure contract directly.
 
 ---

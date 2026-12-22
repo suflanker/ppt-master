@@ -37,13 +37,13 @@ A presentation is four layers: what is on the slide, how it is arranged, how it 
 |---|---|---|
 | Text | Systematized | Role anchors deck-wide, bounded per-occurrence adjustment, hierarchy and paragraph rules, natively editable runs |
 | Native WordArt & warped text | Not planned | AI-generated decorative lettering is the preferred visual carrier, with ordinary editable text as the fallback. Native WordArt, text warp, and text-on-path would add a separate authoring and compatibility surface without improving that path, so they are not generated |
-| Vector shapes | Systematized | primitive / Office-preset atoms → independent composition → Boolean only when one contour requires it → necessary freeform construction ladder, with native conversion rules |
+| Vector shapes | Systematized | Primitive / 187 Office-preset atoms (`preset_shape_svg.py` with `deg`/`%` units, `--rotate`, gradient/pattern/dash paints, `--as-clip-path`) → independent composition → Boolean contours (`shape_boolean_svg.py render-spec` with `partition`, `exclude_cutters`, `fills`, `shared`/`$ref`, `--as-clip-path`) → necessary freeform construction ladder, with native conversion rules and aspect-sensitive non-uniform scale guards |
 | Lines & connectors | Asymmetric by design | Native `p:cxnSp` export is implemented, and endpoint attachment is restored on the preserve/mirror round-trip from a source deck. Newly authored connectors stay unconnected. Binding them would first require deciding which lines are real edges and which are decoration — an intent judgment that no geometric threshold settles, and one that is made by the AI wherever it is placed, so moving it upstream to authoring buys no reliability. The result would be some arrows in a diagram following their node and others not |
-| Icons | Systematized | Bundled SVG libraries with per-project sync; project icons are prepared material. Illustrated semantic cues remain generated slices under `images/` for ordinary image composition and never become icon-library entries |
+| Icons | Systematized | Five bundled SVG libraries (12,027 icons) with per-project sync, on-demand `icon_sync.py search` (filenames, Tabler tags, Simple Icons titles), round stroke cap/join fidelity, and `evenodd` winding normalization; project icons are prepared material. Illustrated semantic cues remain generated slices under `images/` for ordinary image composition and never become icon-library entries |
 | Logo | Bounded by design | A logo is always existing artwork, never designed here: brand workspaces install officially supplied files as prepared assets — bundled brand presets ship official marks with recorded usage rules — and the simple-icons library covers real company / product marks |
-| Images | Systematized | Acquisition, generation, treatment, cropping, layout, composition, embedding, provenance |
-| Charts | Systematized | Dedicated authoring reference; SVG by default, native Chart replacement available as an explicit opt-in |
-| Tables | Systematized | Dedicated authoring reference; six reusable cell-grid references, with custom grids still available; native Table replacement uses the same opt-in |
+| Images | Systematized | Acquisition, generation, treatment, cropping, non-rectangular `<clipPath>` silhouettes (including `--as-clip-path` from presets/Booleans and partial-clip `a:custGeom` fallback), layout, composition, embedding, provenance |
+| Charts | Systematized | Dedicated authoring reference; SVG by default, native Chart replacement available as an explicit opt-in with strict JSON schema validation, pseudo-marker rejection, `Native-ready` reconciliation, and fallback data-attribution parity prechecks |
+| Tables | Systematized | Dedicated authoring reference; six reusable cell-grid references, with custom grids still available; native Table replacement uses the same opt-in with cell-level attribution parity and `Native-ready` reconciliation |
 | Diagrams | Systematized | Six relationship atoms — `order`, `link`, `parent`, `membership`, `contrast`, `overlap` |
 | Formulas | Systematized | Standalone block and same-paragraph inline formulas compile every explicitly documented Microsoft 365 LaTeX / mhchem input to editable OMML, with documented native normalizations and fail-closed handling outside the profile. PPTX import rebuilds validator-clean, PPT Master-owned OMML into normalized formula markers with visible SVG previews; arbitrary third-party OMML and original LaTeX spelling recovery remain outside the contract. Non-PowerPoint clients get the SVG preview as a native-shape `mc:Fallback`, never an image. The package target remains PowerPoint 2010+; the executable profile is pinned to the stated Microsoft documentation versions, while repository verification is compiler/OMML/package-level rather than complete Microsoft 365 UI certification. Non-PowerPoint clients remain outside the contract |
 | Narration & animation audio | Systematized | Per-slide narration audio, plus native transition and object sounds drawn from the bundled CC0 catalog |
@@ -72,7 +72,7 @@ A presentation is four layers: what is on the slide, how it is arranged, how it 
 | Concern | Status | Notes |
 |---|---|---|
 | Page transitions | Systematized | Includes on-demand transition sounds from a bundled CC0 catalog; PPTX import reconstructs exact current-registry transitions into the canonical sidecar |
-| Object animation | Systematized | Off by default and opt-in; per-object configuration is explicit, and PPTX import reconstructs the finite exact-duration current-registry subset into the canonical sidecar |
+| Object animation | Systematized | Standalone CLI defaults to `none` without a sidecar; ordinary Generate workflows author explicit `animations.json` choreography by default, and PPTX import reconstructs the finite exact-duration current-registry subset into the canonical sidecar |
 | Auto-advance | Covered | Derived from narration lead-in, audio duration, and page-tail padding |
 | Media playback | Covered | Narration audio and animation sounds play natively; media already present in a source deck keeps its playback settings |
 | Hyperlinks | Systematized | Whole-object and inline-text links author through standard SVG `<a href>`, export as native external or same-deck click relationships, and reconstruct on supported PPTX import |
@@ -84,7 +84,7 @@ A presentation is four layers: what is on the slide, how it is arranged, how it 
 | Concern | Status | Notes |
 |---|---|---|
 | Slide size | Systematized | The canvas contract selects the presentation format; the SVG `viewBox` is the single geometry truth with fail-closed validation, and every page in a deck must agree on one format |
-| Theme | Systematized | Lock-backed Default export derives each deck's `clrScheme`, major/minor fonts, and Master title/body size defaults from its palette and typography contract. Flat Quick keeps converter-default Theme scaffolding. Structured Quick retains installed per-Master source Themes when available and infers Master title/body size defaults from semantic slot carriers; SVG-derived page colors and fonts remain direct values |
+| Theme | Systematized | Quick Mode derives flat-deck colors, major/minor fonts and Master text sizes from authored SVGs. Guided Mode honors locked roles and derives unrestricted ones. Structured export retains per-Master source Themes when available |
 | Font embedding | Bounded by design | Fonts are never embedded in the package; a brand or web face leads only after confirmed availability on the target system, otherwise export uses a safe family and keeps the intended face recorded in the Design Spec |
 | Slide sections | Asymmetric by design | Edit Native PPTX retains existing section metadata when the identity roster leaves presentation structure untouched; a `page_plan.json` roster drops sections. Routes that generate or rebuild a slide roster do not author PowerPoint Sections because page roles and optional Design Spec Parts do not form one required, route-wide section contract. Sections change only how the thumbnail rail organizes a deck and never change page appearance; grouping a long deck by hand in PowerPoint takes about a minute and is done once |
 | Master / Layout | Systematized | Real `p:sldMaster` / `p:sldLayout` parts on structured routes |
@@ -105,7 +105,7 @@ A presentation is four layers: what is on the slide, how it is arranged, how it 
 Actively underway or up next — no committed timeline.
 
 - **Calibrate the recently landed systems on real decks** — multi-deck intake, the material-divergence field, the composable-illustration system, and structured template creation have all shipped; what they need now is real-usage signal, not more mechanism. No pre-emptive thresholds or quotas.
-- **Prompt slimming** — compress per-role prompt token footprint and improve cache hit rate without sacrificing quality. This is the indirect cost/speed lever; the boundary with quality-sacrificing speedups is drawn under Non-goals.
+- **Prompt slimming & cross-tier craft calibration** — the initial prompt-slimming and positive-craft pass trimmed tracked prompt footprint substantially while retaining concise native capability recall; ongoing work calibrates quality across model tiers and improves cache hit rate without sacrificing native depth. The boundary with quality-sacrificing speedups is drawn under Non-goals.
 
 ---
 
@@ -169,23 +169,7 @@ In the cost / speed / quality triangle this project picks **quality**. ~20 minut
 
 Will do: indirect improvements via prompt slimming / cache hit rate.
 
-Explicit `quick-generate` is a user-selected workflow shortcut: it skips
-Strategist and confirmation, then authors SVG, runs the shared mid-roster
-early gate on rosters of seven or more pages plus one lockless final quality
-gate, and exports the final PPTX. Because the whole
-planning phase no longer happens — the Strategist reference load, the
-`design_spec.md` / `spec_lock.md` artifacts, and the staged confirmation round
-trip — its token cost disappears with it, while per-page SVG authoring is
-unchanged. It keeps the same page-level visual and resource-authoring
-capabilities and the shared SVG/resource blocking standards. It does not run
-Spec Lock alignment checks or derive a current-project Theme from a lock. Flat
-Quick keeps converter-default Theme scaffolding; structured Quick retains
-installed per-Master source Themes when available and infers Master title/body
-size defaults from semantic slot carriers. Without a confirmed design contract
-or resumable decision history it does not promise the same design decisions or
-wall-clock time as Default.
-
-The default Generate pipeline continues to prefer quality over speed.
+Quick Mode runs by default. It skips separate Strategist planning and confirmation, reducing the cost of that stage. Both modes still author each slide, check resources and SVGs, run an early check on decks of seven or more slides, and verify the final draft before publishing. Quick Mode skips lock alignment. Guided Mode adds planning and confirmation when requested. Actual design choices and elapsed time vary between runs.
 
 ### Standalone CLI / hosted SaaS / desktop app form factors
 
