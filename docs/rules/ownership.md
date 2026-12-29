@@ -8,8 +8,8 @@ Constraint strength and decision ownership are independent. Preserve this chain 
 | Layer | Owns |
 |---|---|
 | User / initial materials | Supplied facts/assets, desired outcome, exclusions, and permission boundaries remain authoritative |
-| Strategist / plan + preparation | Separate user-restricted constraints from unrestricted dimensions during confirmation; assess material sufficiency; trigger permitted topic research and retain its research/provenance pair without expanding adopted webpage URLs; write single-source `design_spec.md` with only restricted sections + baseline (`§I` `Outline Mode`, `Page Count`, `Required Coverage`, deliverables; `§II` canvas; `§VIII` free image pool) and compile `spec_lock.md` deterministically via `project_manager.py compile-lock` (never hand-writing `spec_lock.md`). Author §IX per-slide content and `Relationships` only when `Outline Mode: planned`; omit unrestricted visual/outline sections completely. Derive external-resource rows (`ai`/`web`/`slice`) from definite visual needs (with self-contained `Reference` details when `Outline Mode: unrestricted`) and materialize the planned inventory or record `Needs-Manual` before execution |
-| Executor / realization | Use only prepared project-local assets; honor every explicitly restricted anchor in `design_spec.md` / `spec_lock.md`, source facts, `Required Coverage`, and — when `Outline Mode: planned` — §IX per-slide content, `Relationships`, and per-slide `Images (binding)`. Own every unrestricted dimension freely (per-slide organization, ordering, pacing, cohesive deck palette, PPT-safe typography, primary bundled icon library synced via `icon_sync.py` when omitted from `spec_lock.md`) plus all canvas-level realization (carrier mix, geometry, composition, local deterministic tools). `svg_to_pptx.py` auto-derives PowerPoint theme colors and fonts from finished SVGs for unrestricted dimensions. Sparse local font/color garnish stays allowed while non-structural and non-recurring |
+| Strategist / plan + preparation | Separate user-restricted constraints from unrestricted dimensions during confirmation; assess material sufficiency; trigger permitted topic research and retain its research/provenance pair without expanding adopted webpage URLs; execute full 10-dimension planning (`plan-core.md`) and write single-source `design_spec.md` with baseline (`§I` `Outline Mode`, `Page Count`, `Required Coverage`, deliverables; `§II` canvas; `§VIII` free image pool), untagged locked sections/subsections for explicit restrictions, and `(Reference)`-tagged sections/subsections (including `§IX (Reference)` under `Outline Mode: unrestricted`) for AI-proposed open dimensions, then compile `spec_lock.md` deterministically via `project_manager.py compile-lock` (never hand-writing `spec_lock.md`). Author binding (non-Reference) §IX per-slide content and `Relationships` only when `Outline Mode: planned`. Derive external-resource rows (`ai`/`web`/`slice`) from definite visual needs (with self-contained `Reference` details when `Outline Mode: unrestricted`) and materialize the planned inventory or record `Needs-Manual` before execution |
+| Executor / realization | Use only prepared project-local assets; honor every explicitly restricted anchor in `design_spec.md` / `spec_lock.md`, source facts, `Required Coverage`, and — when `Outline Mode: planned` — §IX per-slide content, `Relationships`, and per-slide `Images (binding)`. Treat every `(Reference)` section/subsection and omitted dimension as a mutable starting blueprint — adapt per-slide organization, ordering, pacing, cohesive deck palette, PPT-safe typography, and primary bundled icon library (`icon_sync.py`) freely on canvas when omitted from `spec_lock.md`, plus all canvas-level realization (carrier mix, geometry, composition, local deterministic tools). `svg_to_pptx.py` auto-derives PowerPoint theme colors and fonts from finished SVGs for unlocked dimensions. Sparse local font/color garnish stays allowed while non-structural and non-recurring |
 
 **Hard rule — three ownership tiers**: classify a decision before writing any
 rule about it, and keep each tier's rules in its own role's files.
@@ -20,24 +20,13 @@ rule about it, and keep each tier's rules in its own role's files.
 | Execution-only | Judged only with the objects on the canvas | Carrier mix, geometry and native contours, composition, coordinates, spacing, hierarchy treatment, effects, per-page icon and image treatment, wrapping | Plan writes no detail here, not even as advice |
 | Reference (grey zone) | Useful as a first sketch, decidable either way | Macro composition and focus, continuity and motif, cover/closing composition, Chart/Table `family/key`, image `Image pattern`, motion suggestions | Plan writes a starting sketch; Executor adjusts or replaces it freely for the page's purpose, with no upstream repair and no stated reason. It carries no binding semantics — anything that must hold is written in a plan-only field. It binds only when labeled `(binding)` because the user, a template, or a resource contract requires that property (explicit *must* / *only* / *exactly* / *verbatim*); Executor then follows it literally |
 
-Depth test: under `Outline Mode: planned`, one `design_spec.md` given to two competent Executors yields the same per-slide content with different looks; under `Outline Mode: unrestricted`, only explicitly restricted fields bind while every omitted dimension (including per-slide organization and unrestricted visual styling) stays open for Executor to realize cohesively from `sources/`. Quick Mode applies the same rule: anything specified upfront binds; everything left unspecified starts unrestricted.
+Depth test: under `Outline Mode: planned`, one `design_spec.md` given to two competent Executors yields the same per-slide content with different looks; under `Outline Mode: unrestricted`, only explicitly restricted fields bind while every `(Reference)` or omitted dimension (including working outline and open visual styling) stays freely adaptable by Executor on canvas from `sources/`. Quick Mode runs the same full 10-dimension planning pass (`plan-core.md`) silently in active context without writing files or pausing: anything specified upfront binds, and every open first-pass choice stays a mutable Reference.
 
-**Hard rule — capability knowledge precedes selection**: a role must know that
-a capability exists before choosing among capabilities; otherwise a load trigger
-circularly depends on a choice made without that capability. Generate Executor
-therefore loads the compact `svg_slide.py`-first authoring contract in
-`executor-base.md` (which catalogs every native PowerPoint capability upfront —
-focal/shaped photo clips, Office presets, Booleans, structural/flow diagrams via
-`diagram_fragment_svg.py` and `mermaid_to_svg.py`, reference charts/tables via
-`visualization_recall.py` and `data_visual_svg.py`, offline `geo_map.py`,
-bundled icons, formulas, hyperlinks, scrims, and Morph endpoints) plus
-`svg_slide.py describe` before P01. Mutually exclusive structured-template files
-(`executor-structured.md`, `pptx-structure-interface.md`), `executor-notes.md`,
-confirmed catalog leaves (`modes/<id>.md`, `visual-styles/<id>.md`, resolved
-Chart/Table files), deep raw-SVG specialist manuals, and independent pre/post
-stages load conditionally. Non-Generate SVG routes (`Create Template`, `Edit
-Native PPTX`) keep deeper modules behind their route triggers. The owning rule
-is [`prompt-layers.md`](prompt-layers.md) §2.
+**Hard rule — capability knowledge precedes selection**. A role needs a visible
+capability menu before choosing among alternatives. For Generate, follow the
+[Executor Reference Bundle](../../skills/ppt-master/references/executor-base.md#executor-reference-bundle)
+and its specialist triggers. Create Template and Edit Native PPTX keep their
+own conditional loading rules.
 
 **Hard rule — resident bundle ceiling**: the resident authoring bundle stays
 compact enough that design craft is not diluted by boilerplate or tool docs.

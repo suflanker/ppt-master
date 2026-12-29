@@ -25,13 +25,18 @@ from pptx_shapes import (
     validate_ooxml_xfrm,
 )
 from pptx_effects import (
+    PICTURE_CONTROLS,
+    SHADOW_ALPHA_ATTR,
+    arch_geometry,
+    picture_effects,
     EFFECT_REASON_ATTR,
     EFFECT_STATUS_ATTR,
     NATIVE_EFFECT_ATTR,
     NATIVE_EFFECT_SHA256_ATTR,
+    NATIVE_PICTURE_3D_ATTRIBUTES,
     preserved_native_effect_xml,
 )
-from hyperlink_contract import svg_hyperlink_href
+from hyperlink_contract import anchor_wrapped_group, svg_hyperlink_href
 from pptx_to_svg.preset_authoring import (
     AUTHORING_ATTR,
     AUTHORING_VALUE,
@@ -46,6 +51,7 @@ from resource_paths import (
 from .connectors import STRAIGHT_PRESETS
 from .context import (
     TEXT_FLOW_PRESERVE,
+    TEXT_FLOW_REFLOW,
     TEXT_FLOW_SPLIT,
     ConvertContext,
     ShapeResult,
@@ -720,9 +726,13 @@ def _element_effect_xml(elem: ET.Element, ctx: ConvertContext) -> str:
             if id(target) in ctx.parent_by_id
             else _combined_transform_matrix(ctx, elem.get('transform'))
         )
-        return build_effect_xml(
-            ctx.defs[filt_id], get_element_opacity(elem, ctx), matrix=matrix,
-        )
+        effect = ctx.defs[filt_id]
+        opacity = get_element_opacity(elem, ctx)
+        if effect.get(SHADOW_ALPHA_ATTR) == 'native' and elem.tag.rsplit('}', 1)[-1] == 'image':
+            # Imported picture opacity represents a:blip/a:alphaModFix. The
+            # shadow has its own alpha and only shares ancestor compositing.
+            opacity = ctx.opacity_multiplier
+        return build_effect_xml(effect, opacity, matrix=matrix)
     return preserved_native_effect_xml(elem) or ''
 
 
@@ -2287,9 +2297,8 @@ def _estimate_text_runs_width(
     headroom scales independently with each script segment's typeface and,
     for Latin segments, its uppercase fraction. This keeps mixed-font and
     mixed-script lines from inheriting the most conservative segment's
-    multiplier. Paragraph boxes use this value as a wrapping constraint, so
-    adding headroom there stretches the merged text frame beyond the author's
-    source line width.
+    multiplier. When inferring a wrap boundary from soft-wrapped lines,
+    use raw advances to keep the author's original width constraint.
     """
     if any('_inline_dx' in run for run in runs):
         # A negative dx moves the cursor back; it must not subtract space
@@ -2366,27 +2375,6 @@ def _strip_leading_chars_from_runs(
     return stripped
 
 
-def _take_leading_chars_from_runs(
-    runs: list[dict[str, Any]],
-    char_count: int,
-) -> list[dict[str, Any]]:
-    taken: list[dict[str, Any]] = []
-    remaining = char_count
-    for run in runs:
-        if remaining <= 0:
-            break
-        text = str(run.get('text', ''))
-        if remaining >= len(text):
-            prefix = text
-            remaining -= len(text)
-        else:
-            prefix = text[:remaining]
-            remaining = 0
-        if prefix:
-            taken.append({**run, 'text': prefix})
-    return taken
-
-
 def _extract_text_bullet(
     runs: list[dict[str, Any]],
 ) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
@@ -2399,6 +2387,8 @@ def _extract_text_bullet(
     if first_nonspace and (
         first_nonspace.get(_INLINE_FORMULA_KEY) is not None
         or first_nonspace.get(HYPERLINK_RID_KEY) is not None
+        # DrawingML bullet colors cannot preserve gradient or picture fills.
+        or resolve_url_id(first_nonspace.get('fill_raw', '')) is not None
     ):
         return runs, None
     full_text = ''.join(str(run.get('text', '')) for run in runs)
@@ -2409,8 +2399,7 @@ def _extract_text_bullet(
         return runs, None
 
     marker = match.group('marker')
-    marker_run = _first_nonspace_run(runs) or {}
-    prefix_runs = _take_leading_chars_from_runs(runs, match.end())
+    marker_run = first_nonspace or {}
     replacement_prefix = _TEXT_BULLET_MARKERS.get(marker, marker) + (match.group('space') or ' ')
     replacement_runs = [{**marker_run, 'text': replacement_prefix}] if marker_run else []
     bullet = {
@@ -2418,7 +2407,6 @@ def _extract_text_bullet(
         'fill': marker_run.get('fill'),
         'fill_raw': marker_run.get('fill_raw'),
         'opacity': marker_run.get('opacity'),
-        'source_prefix_width_px': _estimate_text_runs_width(prefix_runs, include_headroom=False),
         'margin_px': max(
             _estimate_text_runs_width(replacement_runs, include_headroom=False),
             8.0,
@@ -2750,6 +2738,15 @@ def _build_text_runs(
     return _normalize_text_run_whitespace(runs)
 
 
+def register_text_image_fill(pattern: ET.Element, ctx: ConvertContext) -> tuple[str, str]:
+    """Bind a visible texture to a new slide-local image relationship."""
+    mode, image = resolve_project_text_image_fill(pattern)
+    source = load_project_image_source(image, ctx.svg_dir, ctx.resource_root)
+    return mode, _register_image_media(
+        ctx, source.img_format, source.img_data, reuse_text_fill=True,
+    )
+
+
 def _build_text_fill_xml(
     fill: str,
     fill_raw: str,
@@ -2772,18 +2769,7 @@ def _build_text_fill_xml(
                 "text",
             )
         if paint_tag == 'pattern':
-            mode, image = resolve_project_text_image_fill(paint)
-            source = load_project_image_source(
-                image,
-                ctx.svg_dir,
-                ctx.resource_root,
-            )
-            r_id = _register_image_media(
-                ctx,
-                source.img_format,
-                source.img_data,
-                reuse_text_fill=True,
-            )
+            mode, r_id = register_text_image_fill(paint, ctx)
             blip_xml = _build_image_blip_xml(r_id, opacity)
             if mode == 'stretch':
                 fill_mode_xml = '<a:stretch><a:fillRect/></a:stretch>'
@@ -3146,15 +3132,20 @@ def convert_text(elem: ET.Element, ctx: ConvertContext) -> ShapeResult | None:
         'stroke_opacity': stroke_opacity,
     }
 
-    # Single-frame modes annotate conservative dy-stacked text with one base
-    # line height. Semantic paragraphs become <a:p>; authored visual rows
-    # either become <a:br/> (preserve) or join for wrapping (reflow).
-    line_height_attr = (
-        elem.get('data-paragraph-line-height')
-        if ctx.text_flow != TEXT_FLOW_SPLIT
-        else None
+    # Split already lowered positioned rows. Imported semantic lines have no
+    # coordinates to split and still need their breaks inside the owning frame.
+    line_height_px = _f(elem.get('data-paragraph-line-height'))
+    if ctx.text_flow == TEXT_FLOW_SPLIT and line_height_px > 0:
+        # A row model has no direct content outside its tspan children.
+        if len(elem) < 2 or (elem.text or '').strip() or any(
+            child.tag != f'{{{SVG_NS}}}tspan' or (child.tail or '').strip() for child in elem
+        ):
+            line_height_px = 0.0
+    preserve_lines = ctx.text_flow == TEXT_FLOW_PRESERVE or (
+        ctx.text_flow == TEXT_FLOW_SPLIT and line_height_px > 0
     )
-    line_height_px = _f(line_height_attr) if line_height_attr is not None else None
+    is_placeholder_carrier = (elem.get('data-pptx-carrier') or '').strip().lower() == 'true'
+    has_exact_frame = elem.get('data-pptx-frame') is not None
     paragraph_runs: list[list[dict[str, Any]]] | None = None
     paragraph_space_before: list[float] = []
     paragraph_bullets: list[dict[str, Any] | None] = []
@@ -3163,15 +3154,15 @@ def convert_text(elem: ET.Element, ctx: ConvertContext) -> ShapeResult | None:
     # has room to wrap text to the SVG's original line widths.
     visual_line_widths: list[float] = []
     visual_line_runs: list[list[dict[str, Any]]] = []
-    if line_height_px is not None and line_height_px > 0:
-        xml_space = resolve_project_xml_space(elem)
-        is_placeholder_carrier = (
-            (elem.get('data-pptx-carrier') or '').strip().lower() == 'true'
+    if line_height_px > 0:
+        from svg_finalize.flatten_tspan import (
+            normalized_break_kind,
+            parse_paragraph_join_space_count,
         )
+
+        xml_space = resolve_project_xml_space(elem)
         preserve_paragraph_headroom = (
-            ctx.text_flow == TEXT_FLOW_PRESERVE
-            and elem.get('data-pptx-frame') is None
-            and not is_placeholder_carrier
+            preserve_lines and not has_exact_frame and not is_placeholder_carrier
         )
         paragraph_runs = []
         for child in elem:
@@ -3195,29 +3186,31 @@ def convert_text(elem: ET.Element, ctx: ConvertContext) -> ShapeResult | None:
                     include_headroom=preserve_paragraph_headroom,
                 )
             )
-            soft_break = child.get('data-paragraph-soft-break') == '1'
-            line_break = child.get('data-paragraph-line-break') == '1'
-            if line_break and paragraph_runs:
+            break_kind = normalized_break_kind(child)
+            if break_kind == 'line' and paragraph_runs:
                 paragraph_runs[-1].append({'_line_break': True})
                 paragraph_runs[-1].extend(line_runs)
-            elif soft_break and paragraph_runs:
-                # Append to the previous paragraph. A Latin line-wrap needs a
-                # space to keep two words apart (SVG used a dy break, not
-                # punctuation); CJK wraps mid-sentence with no inter-character
-                # space, so a joining space there is a spurious artifact.
+            elif break_kind == 'soft' and paragraph_runs:
+                # The composer knows whether wrapping consumed a separator.
+                # Keep the script heuristic for unmarked, hand-authored SVG.
                 prev = paragraph_runs[-1]
                 prev_text = prev[-1]['text'] if prev else ''
                 next_text = line_runs[0]['text']
-                boundary_is_cjk = (
-                    (prev_text and is_cjk_char(prev_text[-1]))
-                    or (next_text and is_cjk_char(next_text[0]))
+                join_count = parse_paragraph_join_space_count(
+                    child.get('data-paragraph-join-space')
                 )
-                if prev and not prev_text.endswith(' ') \
-                        and not next_text.startswith(' ') \
-                        and not boundary_is_cjk:
+                if join_count is not None:
+                    space_count = join_count
+                else:
+                    needs_space = not (
+                        (prev_text and is_cjk_char(prev_text[-1]))
+                        or (next_text and is_cjk_char(next_text[0]))
+                    )
+                    space_count = 1 if needs_space else 0
+                if prev and space_count > 0 and not prev_text.endswith(' ') and not next_text.startswith(' '):
                     joining_space = {
                         **prev[-1],
-                        'text': ' ',
+                        'text': ' ' * space_count,
                         'letter_spacing': 0.0,
                     }
                     joining_space.pop(_INLINE_FORMULA_KEY, None)
@@ -3226,7 +3219,8 @@ def convert_text(elem: ET.Element, ctx: ConvertContext) -> ShapeResult | None:
                     prev.append(joining_space)
                 prev.extend(line_runs)
             else:
-                paragraph_runs.append(line_runs)
+                # Continuations extend the paragraph, never the measured visual row.
+                paragraph_runs.append(line_runs.copy())
                 sb_attr = child.get('data-paragraph-space-before')
                 paragraph_space_before.append(_f(sb_attr) if sb_attr else 0.0)
         if not paragraph_runs:
@@ -3251,9 +3245,6 @@ def convert_text(elem: ET.Element, ctx: ConvertContext) -> ShapeResult | None:
         runs, single_bullet = _extract_text_bullet(runs)
         runs = _coalesce_text_runs(runs, fonts, ctx)
 
-    is_placeholder_carrier = (
-        (elem.get('data-pptx-carrier') or '').strip().lower() == 'true'
-    )
     full_text = ''.join(str(r.get('text', '')) for r in runs) if runs else ''
     if not full_text.strip():
         if not is_placeholder_carrier:
@@ -3325,7 +3316,7 @@ def convert_text(elem: ET.Element, ctx: ConvertContext) -> ShapeResult | None:
     # Ordinary text instead needs PowerPoint's first-line baseline, which is
     # distinct from the glyph bounds used above and by SVG quality checks.
     metrics_baseline = (
-        elem.get('data-pptx-frame') is None
+        not has_exact_frame
         or elem.get('data-pptx-text-baseline') == 'metrics-v1'
     )
     if metrics_baseline and not any(
@@ -3382,11 +3373,34 @@ def convert_text(elem: ET.Element, ctx: ConvertContext) -> ShapeResult | None:
     if reflect_y:
         box_y = 2 * y - box_y - box_h
 
-    visual_box_x = box_x
-    visual_box_y = box_y
-    exact_text_frame = None
-    exact_text_insets: tuple[float, float, float] | None = None
-    if elem.get('data-pptx-frame') is not None:
+    # Only reflow can use the full authored span. The anchor already includes
+    # the context translation and reflection. Local transforms apply below.
+    if (
+        ctx.text_flow == TEXT_FLOW_REFLOW
+        and paragraph_runs is not None
+        and len(visual_line_widths) > 1
+        and not has_exact_frame
+        and not is_placeholder_carrier
+    ):
+        scale = ctx.transform_matrix[0] if use_axis_transform else ctx.scale_x
+        reflow_width = _f(elem.get('data-pptx-reflow-width')) * abs(scale)
+        if not math.isfinite(reflow_width):
+            reflow_width = 0.0
+        # With one paragraph per visual line there is no soft wrap to infer
+        # a width from. Use the measured line envelope without extra padding.
+        if reflow_width < box_w and len(paragraph_runs) == len(visual_line_runs):
+            reflow_width = max(
+                _estimate_bullet_line_width(line, fonts, ctx, include_headroom=True)
+                for line in visual_line_runs
+            )
+        # If even the padded glyphs do not fit, keep their original position.
+        # Snapping a wider box to the anchor could push it past the clipped edge.
+        if reflow_width >= box_w:
+            box_w = reflow_width
+            box_x = x - box_w * {'start': 0, 'middle': 0.5, 'end': 1}[text_anchor]
+
+    left_inset = top_inset = right_inset = 0.0
+    if has_exact_frame:
         _preset, _guides, exact_text_frame = _parse_preset_geometry_metadata(elem)
         if exact_text_frame is None:
             raise ValueError('data-pptx-frame did not resolve to a text frame')
@@ -3408,21 +3422,19 @@ def convert_text(elem: ET.Element, ctx: ConvertContext) -> ShapeResult | None:
             frame_y_1 = ctx_y(raw_frame_y, ctx)
             frame_y_2 = ctx_y(raw_frame_y + raw_frame_h, ctx)
         box_x = min(frame_x_1, frame_x_2)
+        visual_box_y = box_y
         box_y = min(frame_y_1, frame_y_2)
+        top_inset = visual_box_y - box_y
         box_w = abs(frame_x_2 - frame_x_1)
         box_h = abs(frame_y_2 - frame_y_1)
-        top_inset = visual_box_y - box_y
         if text_anchor == 'start':
             left_inset = x - box_x
-            right_inset = 0.0
         elif text_anchor == 'end':
-            left_inset = 0.0
             right_inset = box_x + box_w - x
         else:
             center_delta = x - (box_x + box_w / 2)
             left_inset = max(0.0, center_delta * 2)
             right_inset = max(0.0, -center_delta * 2)
-        exact_text_insets = (left_inset, top_inset, right_inset)
 
     text_transform = elem.get('transform', '')
     text_operations = (
@@ -3571,11 +3583,7 @@ def convert_text(elem: ET.Element, ctx: ConvertContext) -> ShapeResult | None:
 
     off_x = px_to_emu(box_x)
     off_y = px_to_emu(box_y)
-    ext_cx = (
-        px_to_emu(box_w)
-        if exact_text_frame is not None
-        else drawingml_text_frame_width_emu(text_width, font_size)
-    )
+    ext_cx = px_to_emu(box_w)
     ext_cy = px_to_emu(box_h)
     if ext_cx < 1 or ext_cy < 1:
         raise ValueError(
@@ -3585,51 +3593,20 @@ def convert_text(elem: ET.Element, ctx: ConvertContext) -> ShapeResult | None:
     validate_ooxml_xfrm(off_x, off_y, ext_cx, ext_cy)
     validate_text_run_advances(runs)
 
-    # Imported text carriers with data-pptx-frame retain the source shape frame
-    # instead of shrinking to glyph bounds. Reconstruct insets from the SVG
-    # anchor/baseline so the visible text stays at its imported position while
-    # remaining ordinary editable DrawingML text.
-    if exact_text_frame is not None:
-        if exact_text_insets is None:
-            raise ValueError('data-pptx-frame text insets were not resolved')
-        left_inset, top_inset, right_inset = exact_text_insets
-        exact_frame_wrap = (
-            'none' if ctx.text_flow == TEXT_FLOW_PRESERVE else 'square'
-        )
-        body_pr_xml = (
-            f'<a:bodyPr wrap="{exact_frame_wrap}" '
-            f'lIns="{px_to_emu(left_inset)}" '
-            f'tIns="{px_to_emu(top_inset)}" '
-            f'rIns="{px_to_emu(right_inset)}" bIns="0" '
-            'anchor="t" anchorCtr="0">\n<a:noAutofit/>\n</a:bodyPr>'
-        )
-    # Preserve mode keeps authored <a:br/> boundaries and lets an ordinary
-    # generated text box follow later manual edits, such as deleting a break.
-    # Reflow mode keeps the source width fixed as its wrapping constraint.
-    # Exact imported frames above and structured placeholder carriers remain
-    # fixed regardless of text-flow mode.
-    elif paragraph_runs is not None:
-        paragraph_wrap = (
-            'none' if ctx.text_flow == TEXT_FLOW_PRESERVE else 'square'
-        )
-        paragraph_autofit = (
-            '<a:spAutoFit/>'
-            if (
-                ctx.text_flow == TEXT_FLOW_PRESERVE
-                and not is_placeholder_carrier
-            )
-            else '<a:noAutofit/>'
-        )
-        body_pr_xml = (
-            f'<a:bodyPr wrap="{paragraph_wrap}" '
-            'lIns="0" tIns="0" rIns="0" bIns="0" '
-            f'anchor="t" anchorCtr="0">\n{paragraph_autofit}\n</a:bodyPr>'
-        )
-    else:
-        body_pr_xml = (
-            '<a:bodyPr wrap="none" lIns="0" tIns="0" rIns="0" bIns="0" '
-            'anchor="t" anchorCtr="0">\n<a:spAutoFit/>\n</a:bodyPr>'
-        )
+    # Ordinary single lines and preserved paragraphs can grow on edit.
+    # Keep exact imported frames and multiline placeholder carriers fixed.
+    multiline = paragraph_runs is not None
+    wrap = 'square' if not preserve_lines and (has_exact_frame or multiline) else 'none'
+    fixed = has_exact_frame or (multiline and (is_placeholder_carrier or not preserve_lines))
+    autofit = '<a:noAutofit/>' if fixed else '<a:spAutoFit/>'
+    body_pr_xml = (
+        f'<a:bodyPr wrap="{wrap}" lIns="{px_to_emu(left_inset)}" '
+        f'tIns="{px_to_emu(top_inset)}" rIns="{px_to_emu(right_inset)}" bIns="0" '
+        f'anchor="t" anchorCtr="0">\n{autofit}\n</a:bodyPr>'
+    )
+
+    if warp := arch_geometry(elem):
+        body_pr_xml = body_pr_xml.replace(">", ">" + warp, 1)
 
     def _shape_xml(sp_id: int, sp_paragraphs_xml: str) -> str:
         return f'''<p:sp>
@@ -4748,16 +4725,78 @@ def _resolve_image_meet_fit(
     return (dx, dy, fit_w, fit_h)
 
 
-def _build_image_blip_xml(r_id: str, opacity: float | None) -> str:
-    """Build an image blip with native DrawingML transparency when requested."""
-    if opacity is None:
+_ASVG_EXT_URI = '{96DAC541-7B7A-43D3-8B79-37D633B846F1}'
+_ASVG_NS = 'http://schemas.microsoft.com/office/drawing/2016/SVG/main'
+
+
+def _rasterize_svg_fallback_png(
+    svg_data: bytes,
+    display_w: float,
+    display_h: float,
+) -> bytes | None:
+    """Render a crisp PNG fallback for an embedded SVG blip per Office OOXML spec."""
+    import shutil
+    import subprocess
+    import tempfile
+
+    w = max(1, min(2400, int(round(max(display_w, 1.0) * 2.0))))
+    h = max(1, min(2400, int(round(max(display_h, 1.0) * 2.0))))
+    rsvg = shutil.which('rsvg-convert')
+    if rsvg:
+        try:
+            proc = subprocess.run(
+                [rsvg, '-w', str(w), '-h', str(h), '-f', 'png'],
+                input=svg_data,
+                capture_output=True,
+                timeout=30,
+                check=False,
+            )
+            if proc.returncode == 0 and proc.stdout.startswith(b'\x89PNG\r\n\x1a\n'):
+                return proc.stdout
+        except (OSError, subprocess.SubprocessError):
+            pass
+    try:
+        import cairosvg
+        out = cairosvg.svg2png(bytestring=svg_data, output_width=w, output_height=h)
+        if isinstance(out, bytes) and out.startswith(b'\x89PNG\r\n\x1a\n'):
+            return out
+    except Exception:
+        pass
+    try:
+        from ..pptx_package.media import convert_svg_to_png
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / 'in.svg'
+            dst = Path(tmp) / 'out.png'
+            src.write_bytes(svg_data)
+            if convert_svg_to_png(src, dst, width=w, height=h) and dst.is_file():
+                out = dst.read_bytes()
+                if out.startswith(b'\x89PNG\r\n\x1a\n'):
+                    return out
+    except Exception:
+        pass
+    return None
+
+
+def _build_image_blip_xml(
+    r_id: str,
+    opacity: float | None,
+    *,
+    svg_r_id: str | None = None,
+) -> str:
+    """Build an image blip with optional native transparency and Office svgBlip."""
+    children: list[str] = []
+    if opacity is not None:
+        alpha = quantize_ooxml_alpha(opacity)
+        children.append(f'<a:alphaModFix amt="{alpha}"/>')
+    if svg_r_id is not None:
+        children.append(
+            f'<a:extLst><a:ext uri="{_ASVG_EXT_URI}">'
+            f'<asvg:svgBlip xmlns:asvg="{_ASVG_NS}" r:embed="{svg_r_id}"/>'
+            '</a:ext></a:extLst>'
+        )
+    if not children:
         return f'<a:blip r:embed="{r_id}"/>'
-    alpha = quantize_ooxml_alpha(opacity)
-    return (
-        f'<a:blip r:embed="{r_id}">'
-        f'<a:alphaModFix amt="{alpha}"/>'
-        '</a:blip>'
-    )
+    return f'<a:blip r:embed="{r_id}">{"".join(children)}</a:blip>'
 
 
 def _register_image_media(
@@ -4884,11 +4923,23 @@ def _convert_picture(
         ctx, source.img_data, source.img_format, ext_cx / EMU_PER_PX, ext_cy / EMU_PER_PX,
         visible_source_fraction=visible_source_fraction,
     )
-    r_id = _register_image_media(ctx, img_format, img_data)
+    svg_r_id: str | None = None
+    if img_format == 'svg':
+        png_fallback = _rasterize_svg_fallback_png(
+            img_data, ext_cx / EMU_PER_PX, ext_cy / EMU_PER_PX,
+        )
+        if png_fallback is not None:
+            r_id = _register_image_media(ctx, 'png', png_fallback)
+            svg_r_id = _register_image_media(ctx, img_format, img_data)
+        else:
+            r_id = _register_image_media(ctx, img_format, img_data)
+    else:
+        r_id = _register_image_media(ctx, img_format, img_data)
     shape_id = _claim_element_shape_id(elem, ctx)
     effect_xml = _element_effect_xml(elem, ctx)
+    effect_xml = picture_effects(image, effect_xml)
     src_rect_xml = _src_rect_xml(src_rect)
-    blip_xml = _build_image_blip_xml(r_id, get_element_opacity(image, ctx))
+    blip_xml = _build_image_blip_xml(r_id, get_element_opacity(image, ctx), svg_r_id=svg_r_id)
     description = shape_description_attr(image)
     return ShapeResult(xml=f'''<p:pic>
 <p:nvPicPr>
@@ -5029,6 +5080,8 @@ _NESTED_CROP_OUTER_ATTRIBUTES = frozenset({
     'height',
 })
 _NESTED_CROP_IMAGE_ATTRIBUTES = frozenset({
+    *PICTURE_CONTROLS.values(),
+    *NATIVE_PICTURE_3D_ATTRIBUTES,
     'clip-path',
     'data-pptx-alt',
     'href',
@@ -5285,7 +5338,7 @@ def project_nested_svg_crop_errors(root: ET.Element) -> list[str]:
         invalid_ancestor: ET.Element | None = None
         while ancestor is not None and ancestor is not root:
             if (
-                ancestor.tag != f'{{{SVG_NS}}}g'
+                (ancestor.tag != f'{{{SVG_NS}}}g' and anchor_wrapped_group(ancestor) is None)
                 or ancestor.get('data-pptx-part') is not None
             ):
                 invalid_ancestor = ancestor

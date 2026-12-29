@@ -28,6 +28,7 @@ from .chart_xml import _chart_rels_xml, _chart_xml
 from .chartex import (
     _chart_ex_colors_xml,
     _chart_ex_rels_xml,
+    _chart_ex_series_name,
     _chart_ex_style_xml,
     _chart_ex_xml,
 )
@@ -46,6 +47,7 @@ from .inline_formula import (
 from .marker_common import (
     _bounds,
     fallback_text_inheritance,
+    inherited_opacity,
     inherited_text_attrs,
     inherited_transform_matrix,
     CHART_COLOR_STYLE_CONTENT_TYPE,
@@ -370,6 +372,74 @@ def _chart_part_owner(elem: ET.Element, ctx: ConvertContext) -> str:
     )
 
 
+def _chart_expectation(data: dict) -> dict:
+    """Project resolved plot data without drawing styles or preserved package bytes."""
+    chartex = data.get("kind") == "chartex"
+    categories = [str(value) for value in data.get("categories", [])]
+    series = []
+    if chartex and "values" in data:
+        item = {"name": data["series_name"], "values": data["values"]}
+        if "subtotals" in data:
+            item["subtotals"] = data["subtotals"]
+        series.append(item)
+    else:
+        for plot in data.get("plots", [data]):
+            for offset, source in enumerate(plot["series"]):
+                item = {"name": source["name"], "values": source.get("values", [])}
+                if "x" in source:
+                    item.update(x_values=source["x"], y_values=source["y"])
+                if "sizes" in source:
+                    item["sizes"] = source["sizes"]
+                if data["type"] == "combo":
+                    item["plot_type"] = plot["type"]
+                labels = source.get("categories", plot.get("categories"))
+                if labels is not None and labels != data.get("categories"):
+                    item["categories"] = [str(value) for value in labels]
+                if "series_indices" in plot:
+                    item["series_index"] = plot["series_indices"][offset]
+                series.append(item)
+    return {
+        "chart_family": "chartex" if chartex else "classic",
+        "chart_type": data["type"], "categories": data.get("levels", categories), "series": series,
+    }
+
+
+def _chart_annotation_companions(ctx: ConvertContext, elem: ET.Element) -> list[ShapeResult]:
+    """Convert any ``<g id="<chart_id>-annotations">`` overlay into native DrawingML shapes."""
+    chart_id = (elem.get("id") or "").strip()
+    if not chart_id:
+        return []
+    target_id = f"{chart_id.lower()}-annotations"
+    ann_group = next(
+        (
+            node
+            for node in elem.iter()
+            if node is not elem
+            and _local_tag(node) == "g"
+            and (node.get("id") or "").strip().lower() == target_id
+        ),
+        None,
+    )
+    if ann_group is None:
+        return []
+    from ..drawingml.converter import convert_element
+
+    # Inherit marker-level font/paint styles so annotation labels match the SVG fallback.
+    overrides: dict[str, str] = {}
+    for attr in ("font-family", "font-size", "fill", "stroke", "text-anchor", "font-weight"):
+        val = elem.get(attr)
+        if val is not None:
+            overrides[attr] = val
+    sub_ctx = ctx.child(style_overrides=overrides)
+    results: list[ShapeResult] = []
+    for child in ann_group:
+        res = convert_element(child, sub_ctx)
+        if res is not None and res.xml and res.bounds_emu is not None:
+            results.append(res)
+    ctx.sync_from_child(sub_ctx)
+    return results
+
+
 def _build_native_chart(elem: ET.Element, ctx: ConvertContext, payload: dict[str, Any]) -> ShapeResult:
     source_package = _decode_source_chart_package(payload)
     chart_data = None if source_package is not None else _chart_data(
@@ -424,6 +494,9 @@ def _build_native_chart(elem: ET.Element, ctx: ConvertContext, payload: dict[str
         parts = source_parts
         content_types = source_content_types
     elif chart_data is not None and chart_data["kind"] == "chartex":
+        # Resolve the same default for the series cache and its workbook header.
+        if "values" in chart_data:
+            chart_data["series_name"] = _chart_ex_series_name(payload, chart_data)
         chart_name = f"chartEx{part_index}.xml"
         style_name = f"style{part_index}.xml"
         colors_name = f"colors{part_index}.xml"
@@ -519,6 +592,19 @@ def _build_native_chart(elem: ET.Element, ctx: ConvertContext, payload: dict[str
 </p:graphicFrame>'''
     )
     chart_bounds = (off_x, off_y, off_x + ext_cx, off_y + ext_cy)
+    if ctx.native_expectations is not None:
+        # Data-only round-trip edits keep the source part and the edited JSON.
+        # Opaque copied packages have no authoring data to reconcile.
+        data = chart_data
+        if source_package is not None and elem.get("data-pptx-roundtrip-object") == "source-chart-package":
+            if payload.get("series") or payload.get("plots"):
+                data = payload
+        if data is not None:
+            ctx.native_expectations.append({
+                "kind": "chart", "element_id": elem.get("id", ""), "shape_id": shape_id,
+                "chart_part": chart_part, **_chart_expectation(data),
+                **({"preserved": True} if source_package is not None else {}),
+            })
     if source_package is not None:
         return ShapeResult(xml=chart_frame_xml, bounds_emu=chart_bounds)
 
@@ -531,6 +617,7 @@ def _build_native_chart(elem: ET.Element, ctx: ConvertContext, payload: dict[str
         is_chartex=is_chartex,
         theme_font_spec=theme_font_spec,
     )
+    companions.extend(_chart_annotation_companions(ctx, elem))
     if not companions:
         return ShapeResult(xml=chart_frame_xml, bounds_emu=chart_bounds)
 
@@ -662,9 +749,10 @@ def validate_native_object_marker(
     elem: ET.Element,
     *,
     ancestors: tuple[ET.Element, ...] = (),
+    document_root: ET.Element | None = None,
 ) -> None:
     """Validate a native replacement marker without mutating the package."""
-    _validate_native_object_marker_payload(elem, ancestors=ancestors)
+    _validated_marker_projection(elem, ancestors, document_root, project=False)
 
 
 def _projection_warnings_for_validated_marker(
@@ -691,25 +779,42 @@ def _projection_warnings_for_validated_marker(
     return []
 
 
-def _resolve_marker_ancestors(
-    elem: ET.Element,
-    ancestors: tuple[ET.Element, ...],
-    document_root: ET.Element | None,
-) -> tuple[ET.Element, ...]:
-    if ancestors or document_root is None or document_root is elem:
-        return ancestors
-    parent_by_id = {
-        id(child): parent
-        for parent in document_root.iter()
-        for child in parent
-    }
+def _marker_ancestors(elem: ET.Element, parent_by_id: dict[int, ET.Element]) -> tuple[ET.Element, ...]:
     chain: list[ET.Element] = []
     current = parent_by_id.get(id(elem))
-    while current is not None and current is not document_root:
+    while current is not None:
         if _local_tag(current) in {"g", "a", "svg"}:
             chain.append(current)
         current = parent_by_id.get(id(current))
     return tuple(reversed(chain))
+
+
+def _validated_marker_projection(
+    elem: ET.Element,
+    ancestors: tuple[ET.Element, ...],
+    document_root: ET.Element | None,
+    *,
+    project: bool = True,
+) -> tuple[str, list[str]]:
+    """Resolve chrome, companion text and style from the same document context."""
+    if document_root is not None and document_root is not elem:
+        parents = {id(child): parent for parent in document_root.iter() for child in parent}
+        ancestors = _marker_ancestors(elem, parents) or ancestors
+        if ancestors and ancestors[0] is document_root:
+            ancestors = ancestors[1:]
+    chain = (document_root, *ancestors) if document_root is not None else ancestors
+    with fallback_text_inheritance(
+        inherited_text_attrs(chain),
+        ancestor_matrix=inherited_transform_matrix(ancestors),
+        ancestor_opacity=inherited_opacity(chain),
+        ancestor_chain=chain,
+    ):
+        kind, payload, validated_data = _validate_native_object_marker_payload(
+            elem, ancestors=ancestors, document_root=document_root,
+        )
+        if not project:
+            return kind, []
+        return kind, _projection_warnings_for_validated_marker(elem, kind, payload, validated_data)
 
 
 def native_object_projection_warnings(
@@ -719,27 +824,8 @@ def native_object_projection_warnings(
     document_root: ET.Element | None = None,
 ) -> list[str]:
     """Return SVG-first fallback details that marker metadata does not project."""
-    resolved_ancestors = _resolve_marker_ancestors(elem, ancestors, document_root)
-    kind, payload, validated_data = _validate_native_object_marker_payload(
-        elem,
-        ancestors=resolved_ancestors,
-        document_root=document_root,
-    )
-    chain = (
-        (document_root, *resolved_ancestors)
-        if document_root is not None
-        else resolved_ancestors
-    )
-    with fallback_text_inheritance(
-        inherited_text_attrs(chain),
-        ancestor_matrix=inherited_transform_matrix(resolved_ancestors),
-    ):
-        return _projection_warnings_for_validated_marker(
-            elem,
-            kind,
-            payload,
-            validated_data,
-        )
+    _, warnings = _validated_marker_projection(elem, ancestors, document_root)
+    return warnings
 
 
 def validate_native_object_marker_with_warnings(
@@ -749,12 +835,7 @@ def validate_native_object_marker_with_warnings(
     document_root: ET.Element | None = None,
 ) -> list[str]:
     """Validate a native replacement marker and return non-fatal warnings."""
-    resolved_ancestors = _resolve_marker_ancestors(elem, ancestors, document_root)
-    kind, payload, validated_data = _validate_native_object_marker_payload(
-        elem,
-        ancestors=resolved_ancestors,
-        document_root=document_root,
-    )
+    kind, projection = _validated_marker_projection(elem, ancestors, document_root)
     warnings = (
         native_fallback_contract_warnings(
             elem,
@@ -765,21 +846,6 @@ def validate_native_object_marker_with_warnings(
     # The final checker reports these as warnings because activation is an
     # export-time choice; ``--native-charts-and-tables`` refuses the same
     # findings as errors, so say so where the author reads them.
-    chain = (
-        (document_root, *resolved_ancestors)
-        if document_root is not None
-        else resolved_ancestors
-    )
-    with fallback_text_inheritance(
-        inherited_text_attrs(chain),
-        ancestor_matrix=inherited_transform_matrix(resolved_ancestors),
-    ):
-        projection = _projection_warnings_for_validated_marker(
-            elem,
-            kind,
-            payload,
-            validated_data,
-        )
     warnings.extend(
         f"{warning} (blocks --native-charts-and-tables export)"
         for warning in projection
@@ -831,9 +897,14 @@ def convert_native_object(elem: ET.Element, ctx: ConvertContext) -> ShapeResult 
             f"  Warning: data-pptx-replace-with marker {marker_id}: {warning}",
             file=sys.stderr,
         )
-    # Fallback text read below starts from what the marker inherits (for
-    # example a root-level text-anchor on a right-to-left page).
-    with fallback_text_inheritance(ctx.inherited_styles):
+    # The original ancestor chain also supplies visibility and root paint servers.
+    chain = _marker_ancestors(elem, ctx.parent_by_id)
+    with fallback_text_inheritance(
+        {**inherited_text_attrs(chain), **ctx.inherited_styles},
+        ancestor_opacity=ctx.opacity_multiplier,
+        ancestor_chain=chain,
+        definitions=ctx.defs,
+    ):
         if kind == "table":
             return _build_native_table(elem, ctx, payload)
         if payload.get("source_package") is None:

@@ -109,9 +109,10 @@ class ConvertContext:
     # Top-level <g id="..."> groups, recorded as (shape_id, svg_id) in z-order.
     # Used by the PPTX builder to emit per-element object-animation timing.
     anim_targets: list = field(default_factory=list)
-    # Explicit sidecar group ids may override the legacy chrome-name heuristic.
-    # Explicit structural layer/role/placeholder markers remain non-animatable.
+    # Explicit effects override chrome exclusions. Trigger and Morph references
+    # only require a slide-local shape identity.
     animation_group_overrides: frozenset[str] = frozenset()
+    identity_group_ids: frozenset[str] = frozenset()
     # Text-layout policy for positional tspans: preserve authored line breaks
     # in one frame, reflow them, or split them into independent frames.
     text_flow: str = TEXT_FLOW_PRESERVE
@@ -139,6 +140,8 @@ class ConvertContext:
     primary_language: str | None = None
     # Reuse media relationships when the same image fills multiple text runs.
     text_image_fill_cache: dict[tuple[str, str], str] = field(default_factory=dict)
+    # Only the exporter requests source data for emitted chart and table frames.
+    native_expectations: list[dict] | None = None
 
     def next_id(self) -> int:
         """Allocate the next shape ID."""
@@ -284,6 +287,7 @@ class ConvertContext:
             animation_group_overrides=self.animation_group_overrides,
             text_flow=self.text_flow,
             native_objects_enabled=self.native_objects_enabled,
+            native_expectations=self.native_expectations,
             image_optimize=self.image_optimize,
             image_max_dimension=self.image_max_dimension,
             image_sizing=self.image_sizing,

@@ -27,10 +27,13 @@ SCRIPTS_DIR = Path(__file__).resolve().parents[1]
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-from semantic_table import SEMANTIC_TABLE_SCHEMA, expand_semantic_table_payload
+from semantic_table import SEMANTIC_TABLE_SCHEMA, compact_semantic_table_payload, expand_semantic_table_payload
 from stamp_native_fallbacks import prepare_native_fallback_baselines
+from svg_quality_checker import SVGQualityChecker
 from svg_to_pptx.drawingml.converter import convert_svg_to_slide_shapes
+from svg_to_pptx.drawingml.utils import px_to_emu
 from svg_to_pptx.native_objects import validate_native_object_marker_with_warnings
+from text_measure import measure_text, wrap_text
 from visualization_layout import render
 from visualization_layout.spec import LayoutError
 
@@ -67,15 +70,68 @@ class DataVisualTableTests(unittest.TestCase):
         self.assertEqual({text.get("text-anchor") for text in numbers}, {"end"})
         self.assertEqual(len({text.get("x") for text in numbers}), 1)
 
+    def _table_source(self, root):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        source = Path(directory.name) / "sales.svg"
+        svg = ET.Element("svg", xmlns="http://www.w3.org/2000/svg", viewBox="0 0 1280 720")
+        svg.append(root)
+        source.write_bytes(ET.tostring(svg, encoding="utf-8"))
+        self.assertEqual(prepare_native_fallback_baselines(source.read_bytes(), source)[1:], (1, 0, 0))
+        self.assertEqual(validate_native_object_marker_with_warnings(root, document_root=svg), [])
+        return source
+
+    def test_alignment_is_shared_by_body_column_in_svg_and_powerpoint(self) -> None:
+        for kind in ("record_table", "comparison_matrix", "hierarchical_table"):
+            with self.subTest(kind=kind):
+                root, payload = self._render(
+                    type=kind, headers=["Opened", "Sales", "Notes"],
+                    rows=[["Date", "USD", "Detail"], ["2026.04", "¥120", ""],
+                          ["预计 2026 开幕", "", ""], ["2026.05.12", -7, ""]],
+                    header_rows=2, highlight_row=0,
+                )
+                for row in payload["rows"][1:]:
+                    self.assertEqual([cell["align"] for cell in row], ["l", "r", "l"])
+                texts = {node.text: node.get("text-anchor", "start") for node in root.findall("text")}
+                self.assertEqual(texts["2026.04"], "start")
+                self.assertEqual(texts["¥120"], "end")
+                native = self._native_table(root)
+                for row in native.findall("{*}tr")[2:]:
+                    for cell, expected in zip(row.findall("{*}tc"), ("l", "r", "l")):
+                        for para in cell.findall("{*}txBody/{*}p"):
+                            if para.find(".//{*}t") is not None:
+                                self.assertEqual(para.find("{*}pPr").get("algn", "l"), expected)
+
+    def test_checker_flags_existing_mixed_cells_but_skips_header_rows_and_blanks(self) -> None:
+        root, data = self._render(
+            headers=["Opened", "Sales"], header_rows=2,
+            rows=[["Date", "USD"], ["2026.04", 12], ["Next year", ""], ["Spring", 32]],
+        )
+        data["rows"][0][0]["align"] = "ctr"
+        data["rows"][2][1]["align"] = "l"
+
+        def check():
+            root.find("metadata").text = json.dumps(compact_semantic_table_payload(data))
+            with tempfile.TemporaryDirectory() as temp:
+                path = Path(temp) / "01.svg"
+                svg = ET.Element("svg", xmlns="http://www.w3.org/2000/svg", viewBox="0 0 1280 720",
+                                 lang="en-US", **{"data-pptx-page-role": "content", "font-family": "Arial"})
+                svg.append(root)
+                path.write_bytes(ET.tostring(svg, encoding="utf-8"))
+                result = SVGQualityChecker(canonical_authoring=True).check_file(str(path))
+            self.assertEqual(result["errors"], [])
+            return [d for d in result["diagnostics"] if d["rule"] == "table_column_alignment"]
+
+        self.assertEqual(check(), [])
+        data["rows"][1][0]["align"] = "r"
+        hit, = check()
+        self.assertEqual(hit["severity"], "warning")
+        self.assertEqual(hit["metrics"]["column"], 1)
+        self.assertEqual(hit["group_id"], "sales")
+
     def _native_table(self, root):
-        with tempfile.TemporaryDirectory() as directory:
-            source = Path(directory) / "sales.svg"
-            svg = ET.Element("svg", {"xmlns": "http://www.w3.org/2000/svg", "viewBox": "0 0 1280 720"})
-            svg.append(root)
-            source.write_bytes(ET.tostring(svg, encoding="utf-8"))
-            self.assertEqual(prepare_native_fallback_baselines(source.read_bytes(), source)[1:], (1, 0, 0))
-            self.assertEqual(validate_native_object_marker_with_warnings(root, document_root=svg), [])
-            xml, *_ = convert_svg_to_slide_shapes(source, resource_root=source.parent, native_objects=True)
+        source = self._table_source(root)
+        xml, *_ = convert_svg_to_slide_shapes(source, resource_root=source.parent, native_objects=True)
         return ET.fromstring(xml).find(".//{*}tbl")
 
     def test_comparison_keeps_cjk_and_latin_soft_wraps_in_one_native_paragraph(self) -> None:
@@ -103,6 +159,105 @@ class DataVisualTableTests(unittest.TestCase):
         self.assertEqual([[p.findtext(".//{*}t") for p in cell.findall(".//{*}p")] for cell in cells],
                          [header, [prose[0]], [prose[1]]])
         self.assertIsNone(table.find(".//{*}br"))
+
+    def test_auto_widths_finish_han_labels_using_only_spare_word_space(self) -> None:
+        latin = "February data collected"
+        for kind in ("record_table", "comparison_matrix"):
+            for label, width in (("倾转旋翼有人", 310), ("低空文旅 · 城内短途", 350), ("低空文旅线路推荐", 330)):
+                with self.subTest(kind=kind, label=label):
+                    root, payload = self._render(
+                        type=kind, headers=["方向", "备注"], rows=[[label, latin]], frame=[40, 100, width, 190],
+                    )
+                    left, right = payload["column_widths"]
+                    self.assertAlmostEqual(left + right, width)
+                    self.assertAlmostEqual(sum(payload["row_heights"]), 190)
+                    padding = 2 * payload["style"]["padding"]["left"]
+                    font = dict(size=16, family=root.get("font-family"))
+                    self.assertGreaterEqual(left - padding, 1.05 * measure_text(
+                        label, weight="bold" if kind == "comparison_matrix" else "normal", **font,
+                    ))
+                    label_node, note = root.findall("text")[-2:]
+                    self.assertEqual(list(label_node.itertext()), [label])
+                    self.assertEqual(list(note.itertext()), ["February data ", "collected"])
+                    for line in note.itertext():
+                        self.assertLessEqual(1.05 * measure_text(line.strip(), **font), right - padding)
+                    native = self._native_table(root)
+                    columns = native.findall("{*}tblGrid/{*}gridCol")
+                    self.assertEqual([int(col.get("w")) for col in columns], [px_to_emu(left), px_to_emu(right)])
+                    self.assertEqual([t.text for t in native.findall("{*}tr")[-1].findall(".//{*}t")],
+                                     [label, latin])
+
+    def test_short_han_tails_balance_without_changing_cell_or_paragraph_geometry(self) -> None:
+        for width, source, expected in (
+            (120, "倾转旋翼有人", ["倾转旋翼", "有人"]),
+            (80, "甲乙丙丁", ["甲乙", "丙丁"]),
+            (90, "甲乙 丙丁", ["甲乙 ", "丙丁"]),
+            (98, "甲乙丙丁戊己庚辛壬", ["甲乙丙丁", "戊己庚", "辛壬"]),
+            (66, "甲乙丙", ["甲乙", "丙"]),  # Moving one merely strands the first character.
+            (118, "甲乙丙（丁）戊", ["甲乙丙", "（丁）戊"]),
+            (115, "甲乙丙\u00a0丁戊", ["甲乙丙\u00a0丁", "戊"]),
+        ):
+            with self.subTest(source=source):
+                root, payload = self._render(
+                    headers=["方向", "备注"], rows=[[source + "\n人", "A"]],
+                    frame=[40, 100, 3 * width, 220], column_widths=[1, 2],
+                )
+                self.assertEqual(payload["column_widths"], [width, 2 * width])
+                first, second = root.findall("text")[2:4]
+                self.assertEqual(list(first.itertext()), expected)
+                self.assertEqual(first.find("tspan").get("data-paragraph-join-space"),
+                                 str(int(expected[0].endswith(" "))))
+                self.assertEqual(second.text, "人")
+                font = dict(size=16, family=root.get("font-family"))
+                limit = (width - 2 * payload["style"]["padding"]["left"]) / 1.05
+                prose, _, _ = wrap_text(source, max_width=limit, **font)
+                self.assertEqual(len(expected), len(prose))
+                if source == "倾转旋翼有人":
+                    self.assertEqual(prose, ["倾转旋翼有", "人"])
+                self.assertTrue(all(measure_text(line, **font) <= limit for line in expected))
+                native = self._native_table(root)
+                cell = native.findall("{*}tr")[-1].find("{*}tc")
+                self.assertEqual([p.findtext(".//{*}t") for p in cell.findall(".//{*}p")], [source, "人"])
+                self.assertIsNone(cell.find(".//{*}br"))
+
+    def test_auto_widths_keep_wrapped_lines_when_both_columns_need_the_space(self) -> None:
+        labels = ["倾转旋翼有人", "低空文旅 · 城内短途"]
+        root, payload = self._render(headers=["方向", "备注"], rows=[labels], frame=[40, 100, 280, 180])
+        self.assertAlmostEqual(sum(payload["column_widths"]), 280)
+        for label, node, width in zip(labels, root.findall("text")[-2:], payload["column_widths"]):
+            lines = list(node.itertext())
+            self.assertEqual("".join(lines), label)
+            self.assertEqual(len(lines), 2)
+            self.assertGreaterEqual(len(lines[-1]), 2)
+            limit = (width - 2 * payload["style"]["padding"]["left"]) / 1.05
+            self.assertTrue(all(measure_text(line, size=16, family=root.get("font-family")) <= limit
+                                for line in lines))
+        self._native_table(root)
+
+    def test_wrapped_headers_preserve_mixed_spacing_in_both_exports(self) -> None:
+        labels = ["系统集成方案页面主标题 Wi-Fi", "系统集成方案页面主标题Wi-Fi"]
+        header = "\n".join(labels)
+        root, _ = self._render(
+            headers=[header, header, header, ""], rows=[["A", 1, "B", "C"]],
+            column_widths=[2, 2, 1, 1], merges=[{"row": 0, "col": 2, "col_span": 2}],
+            frame={"x": 40, "y": 140, "width": 690, "height": 280},
+        )
+        wrapped = [node for node in root.findall("text") if node.find("tspan") is not None]
+        anchors = [node.get("text-anchor") for node in wrapped[::2]]
+        self.assertEqual(anchors, [None, "end", "middle"])
+        self.assertEqual(["".join(node.itertext()) for node in wrapped], labels * 3)
+        joins = [t.get("data-paragraph-join-space") for t in root.findall("text/tspan")]
+        self.assertEqual(joins, ["1", "0"] * 3)
+        source = self._table_source(root)
+        xml, *_ = convert_svg_to_slide_shapes(
+            source, resource_root=source.parent, native_objects=True, text_flow="reflow",
+        )
+        header = ET.fromstring(xml).find(".//{*}tbl/{*}tr")
+        self.assertEqual([t.text for t in header.findall(".//{*}t") if t.text], labels * 3)
+        xml, *_ = convert_svg_to_slide_shapes(source, resource_root=source.parent, text_flow="reflow")
+        bodies = ET.fromstring(xml).findall(".//{*}txBody")
+        values = ["".join(t.text for t in b.findall(".//{*}t")) for b in bodies[:6]]
+        self.assertEqual(values, labels * 3)
 
     def test_merged_headers_and_indents_survive_native_export(self) -> None:
         root, payload = self._render(

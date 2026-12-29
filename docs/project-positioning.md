@@ -98,7 +98,7 @@ Provider diversity may be bundled to preserve openness and practical usability, 
 
 The technical architecture serves the positioning; it is not the positioning itself.
 
-- **Local Python slide engine + constrained SVG → DrawingML** is the primary authoring and compilation path for newly designed slides: the AI works in a model-friendly visual language with deterministic layout/text/chart tooling, deterministic compilers build native PowerPoint objects (including auto-derived theme colors and fonts), and draft renders are verified before publishing.
+- **Hand-authored SVG → DrawingML** is the default for new flat slides. The AI composes each page directly in constrained SVG, with optional Python helpers for layout, text measurement and charts. The compiler builds native PowerPoint objects and derives unlocked theme colors and fonts from the slides. The workflow verifies the draft before publication.
 - **Direct OOXML operations** preserve an existing PowerPoint package when that package — rather than a regenerated visual design — is the artifact the user wants to keep.
 - **Template workspaces** declare reusable brand identity and, where applicable, Master / Layout, slot, and asset structure before new slides are authored; structure is not guessed after the fact.
 - **Sidecars and package-level stages** own notes, narration, transitions, animation, and other presentation behavior that does not belong in static page SVG.

@@ -18,7 +18,7 @@
 English | [Simplified Chinese](./README_CN.md)
 
 > [!IMPORTANT]
-> **📢 Upgrade strongly recommended (`v8.x` and later):** As modern models grow steadily stronger in reasoning and visual design, older architectures built around heavy upfront planning and rigid style catalogs no longer fit how new models perform best. `v8.0` rebuilds the core workflow and local Python slide engine — one-pass generation by default, leaner context, and unrestricted creative headroom — producing **higher-quality, more consistent native PowerPoint decks with significantly fewer tokens than before**. Existing users should update promptly (see [Updating Later](#updating-later)).
+> **📢 Upgrade strongly recommended (`v8.x` and later):** As modern models grow steadily stronger in reasoning and visual design, older architectures built around heavy upfront lock-in and rigid style catalogs no longer fit how new models perform best. `v8.x` rebuilds the core workflow around one-pass direct native SVG authoring with full 10-dimension mental planning, mutable `(Reference)` defaults, and local data/verification tooling — producing **higher-quality, more consistent native PowerPoint decks with significantly fewer tokens than before**. Existing users should update promptly (see [Updating Later](#updating-later)).
 
 > 💼 **I'm open to new opportunities.** Investment background (CPA · CPV · Consulting Engineer), also building AI tools and open source. Happy to talk about any opportunity: [heyug3@gmail.com](mailto:heyug3@gmail.com) · [hehugo.com](https://www.hehugo.com/).
 
@@ -74,7 +74,7 @@ Thanks to [Kimi](https://www.kimi.com/code/?aff=ppt-master) for sponsoring this 
   <tr>
     <td align="center" width="33%">
       <a href="https://hugohe3.github.io/ppt-master-examples/viewer.html?project=ppt169_ds_01_dunhuang_art&amp;filter=deepseek-flash"><img src="docs/assets/screenshots/preview_ds_01_dunhuang_art.webp" alt="Museum editorial — Dunhuang Murals (DeepSeek-Flash)" /></a><br/>
-      <sub><b>Dunhuang Murals</b> — Museum editorial: 12 archival mural details, native Excel charts &amp; tables</sub>
+      <sub><b>Dunhuang Murals</b> — Cave details, four Excel charts and a conservation table</sub>
     </td>
     <td align="center" width="33%">
       <a href="https://hugohe3.github.io/ppt-master-examples/viewer.html?project=ppt169_ds_06_bauhaus_design&amp;filter=deepseek-flash"><img src="docs/assets/screenshots/preview_ds_06_bauhaus_design.webp" alt="Constructivist design — Bauhaus Centennial (DeepSeek-Flash)" /></a><br/>
@@ -88,7 +88,7 @@ Thanks to [Kimi](https://www.kimi.com/code/?aff=ppt-master) for sponsoring this 
   <tr>
     <td align="center" width="33%">
       <a href="https://hugohe3.github.io/ppt-master-examples/viewer.html?project=ppt169_ds_08_indie_game_launch&amp;filter=deepseek-flash"><img src="docs/assets/screenshots/preview_ds_08_indie_game_launch.webp" alt="Retro-zine pitch deck — Starport Chronicles (DeepSeek-Flash)" /></a><br/>
-      <sub><b>Indie Game Launch</b> — Retro-zine pitch deck: AI pixel art, 4 native Excel charts &amp; tables</sub>
+      <sub><b>Indie Game Launch</b> — Editable pixel art, five Excel charts and two native tables</sub>
     </td>
     <td align="center" width="33%">
       <a href="https://hugohe3.github.io/ppt-master-examples/viewer.html?project=ppt169_ds_02_glp1_biotech&amp;filter=deepseek-flash"><img src="docs/assets/screenshots/preview_ds_02_glp1_biotech.webp" alt="Institutional biotech report — GLP-1 Wave (DeepSeek-Flash)" /></a><br/>
@@ -96,14 +96,14 @@ Thanks to [Kimi](https://www.kimi.com/code/?aff=ppt-master) for sponsoring this 
     </td>
     <td align="center" width="33%">
       <a href="https://hugohe3.github.io/ppt-master-examples/viewer.html?project=ppt169_ds_10_garden_ink&amp;filter=deepseek-flash"><img src="docs/assets/screenshots/preview_ds_10_garden_ink.webp" alt="Ink-wash aesthetics — Jiangnan Gardens &amp; Song Painting (DeepSeek-Flash)" /></a><br/>
-      <sub><b>Jiangnan Gardens</b> — Ink-wash aesthetics: Suzhou garden photography &amp; Song painting</sub>
+      <sub><b>Jiangnan Gardens</b> — Garden photographs and diagrams of three perspectives in painting</sub>
     </td>
   </tr>
 </table>
 
 <p align="center">
-  <strong>All 6 previews above were generated in a single unedited pass by DeepSeek-Flash (Qoder CLI)</strong> — if a fast, affordable model already delivers decks of this caliber, stronger frontier models will only look even more impressive.<br/>
-  <sub>Downloading any .pptx and opening it in PowerPoint is the fastest way to feel real native editability.<br/><a href="https://hugohe3.github.io/ppt-master-examples/?filter=deepseek-flash"><strong>Explore all 10 DeepSeek-Flash showcase decks (with prompts &amp; credit costs) →</strong></a> · <a href="https://hugohe3.github.io/ppt-master-examples/">All 77 live examples</a> · <a href="https://github.com/hugohe3/ppt-master-examples">Source repository</a> · <a href="./docs/why-ppt-master.md">Why PPT Master?</a></sub>
+  <strong>DeepSeek-Flash generated these six decks in Qoder CLI.</strong> The selection includes first runs and independent retests. Each gallery entry records its prompt, source brief and credits.<br/>
+  <sub>Downloading any .pptx and opening it in PowerPoint is the fastest way to feel real native editability.<br/><a href="https://hugohe3.github.io/ppt-master-examples/?filter=deepseek-flash"><strong>Explore all 10 DeepSeek-Flash showcase decks (with prompts &amp; credit costs) →</strong></a> · <a href="https://hugohe3.github.io/ppt-master-examples/">Browse all examples</a> · <a href="https://github.com/hugohe3/ppt-master-examples">Source repository</a> · <a href="./docs/why-ppt-master.md">Why PPT Master?</a></sub>
 </p>
 
 ---
@@ -128,9 +128,9 @@ Why you'd choose it, and where it isn't the right fit → [Why PPT Master](./doc
 
 > [!IMPORTANT]
 > ### This is a tool, not a wishing well
-> **Mainstream models handle the workflow comfortably — and `v8.0` makes them both more consistent and far lighter on tokens.** The local Python slide engine handles grid layout, exact CJK and Latin text measurement, 39 data-chart/infographic and map generators, keeps Excel-backed charts and native tables synchronized with previews, and runs draft render verification before publishing to `exports/`.
+> **Mainstream models handle the workflow comfortably — and `v8.x` makes them both more consistent and far lighter on tokens.** The agent hand-writes native SVG slides directly (with `svg_slide.py` available as an optional Python helper), while local Python tools handle exact CJK and Latin text measurement, chart/table/diagram and offline map generators, end-to-end source-to-OOXML reconciliation for Excel-backed charts and native tables, and draft render verification before publishing to `exports/`.
 >
-> PPT Master is open source and handles the layout and packaging work so you can focus on the message and fine-tune every shape, chart, and table in PowerPoint. The [10-deck DeepSeek-Flash Showcase](https://hugohe3.github.io/ppt-master-examples/?filter=deepseek-flash) above (averaging about 24 Qoder credits off-peak and 60 at peak on the prior architecture) already demonstrates what a fast model can produce; `v8.x` trims context overhead and removes unnecessary style locks, while frontier models — such as Kimi K3.1, Gemini, GPT, or Claude — push the ceiling even higher on long documents and demanding presentations. Optional web search and AI imagery add visual assets where needed.
+> PPT Master is open source and handles the layout and packaging work so you can focus on the message and fine-tune every shape, chart, and table in PowerPoint. The [10-deck DeepSeek-Flash Showcase](https://hugohe3.github.io/ppt-master-examples/?filter=deepseek-flash) above pairs each prompt with its brief, output and recorded Qoder cost. PPT Master `v8.x` trims context overhead and removes unnecessary style locks, while frontier models — such as Kimi K3.1, Gemini, GPT, or Claude — push the ceiling even higher on long documents and demanding presentations. Optional web search and AI imagery add visual assets where needed.
 
 ---
 
@@ -317,7 +317,7 @@ You: Please turn the following into a PPT: [paste your content here...]
 You: Make a 5-slide deck from projects/q3-report/sources/report.pdf. Confirm my constraints and show me the outline before creating slides.
 ```
 
-> **Output** — Find your editable DrawingML deck in `exports/<name>_<timestamp>.pptx`. Guided Mode also runs a separate preview step for `svg_final/`. Charts and tables ship as editable shapes by default. Pass `--native-charts-and-tables` for data-backed PowerPoint Chart / Table objects with **Edit Data** and the filename suffix `_native_charts_tables.pptx`. Formulas compile to editable OMML for PowerPoint 2010+. See the [FAQ](./docs/faq.md) for backups, notes, animations, narration, and compatibility.
+> **Output** — Find your editable DrawingML deck in `exports/<name>_<timestamp>.pptx`. Guided Mode also runs a separate preview step for `svg_final/`. Charts and tables ship as editable shapes by default. Pass `--native-charts-and-tables` for data-backed PowerPoint Chart / Table objects with **Edit Data** and the filename suffix `_native_charts_tables.pptx` (delivery verification automatically reconciles source data, OOXML caches, and embedded Excel workbooks). Formulas compile to editable OMML for PowerPoint 2010+. See the [FAQ](./docs/faq.md) for backups, notes, animations, narration, and compatibility.
 
 > **Already have one or more `.pptx` files?** Just describe your goal: (1) keep the existing slide shell and fill/edit selected slides → ask to "fill this deck with the new content" (unchanged slides stay byte-for-byte); (2) **reference 1–N `.pptx` decks for one-off visual style and layout with new content** → pass both and the AI isolates visual cues without mixing old content; (3) build a recurring reusable template workspace → ask to create a reusable template. See the [FAQ](./docs/faq.md).
 
@@ -327,7 +327,7 @@ You: Make a 5-slide deck from projects/q3-report/sources/report.pdf. Confirm my 
 
 Non-user images support both **AI generation** and **web image search**, mixable per subject in the same deck:
 
-- **AI generation (`auto` default)**: prefers your configured provider API (`IMAGE_BACKEND` + provider `*_API_KEY` in `.env`; OpenAI defaults to `gpt-image-2.6-sunburst`), and automatically falls back to the agent host's native image tool (no separate image API key needed) when no API is configured or an API call fails; `api`, `host-native`, and `manual` can also be chosen explicitly. Run `python3 skills/ppt-master/scripts/image_gen.py --list-backends` to list backends.
+- **AI generation (`auto` default)**: prefers your configured provider API (`IMAGE_BACKEND` + provider `*_API_KEY` in `.env`, or Google Cloud Vertex AI via ADC / Express Mode for `gemini`; OpenAI defaults to `gpt-image-2.6-sunburst`), and automatically falls back to the agent host's native image tool (no separate image API key needed) when no API is configured or an API call fails; `api`, `host-native`, and `manual` can also be chosen explicitly. Run `python3 skills/ppt-master/scripts/image_gen.py --list-backends` to list backends.
 - **Web search (subject-aware)**: generic stock photography, textures, and mood scenes run through `image_search.py --batch` (works zero-config via Openverse / Wikimedia; free `PEXELS_API_KEY` / `PIXABAY_API_KEY` improves modern stock coverage); **named real people, landmarks, artworks, and real products** prefer verifiable high-resolution official/editorial web sources and are **never AI-fabricated**. Licensing and required inline attribution are handled automatically.
 
 Store API keys in `.env` (`cp .env.example .env` for clones, or `~/.ppt-master/.env` for skill marketplace installs; lookup order: process env → working directory → skill directory → clone root → `~/.ppt-master/.env`). Full details: [FAQ](./docs/faq.md) · [`image-generator.md`](./skills/ppt-master/references/image-generator.md) · [`image-searcher.md`](./skills/ppt-master/references/image-searcher.md).

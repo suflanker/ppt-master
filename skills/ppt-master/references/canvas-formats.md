@@ -1,6 +1,6 @@
 # Canvas Format Specification
 
-> Root `viewBox` grammar and validation live in [`shared-standards-core.md`](./shared-standards-core.md) §4.1.
+> For the root `viewBox` contract see [`shared-standards-core.md`](./shared-standards-core.md) §3.
 
 ## Format Quick Reference
 
@@ -27,9 +27,9 @@ Reserve keep-clear zones only for real platform obstructions. For `story`, keep 
 
 | Canvas | Reading mode | Advisory band | Initial body |
 |---|---|---:|---:|
-| `ppt169` / `ppt43` | `text` | 15–18 | 16 |
+| `ppt169` / `ppt43` | `text` | 16–20 | 18 |
 | `ppt169` / `ppt43` | `balanced` | 18–22 | 20 |
-| `ppt169` / `ppt43` | `presentation` | 22–28 | 24 |
+| `ppt169` / `ppt43` | `presentation` | 24–28 | 26 |
 
 Non-PPT and custom canvases compute one effective span:
 `short = min(W, H); long = max(W, H); span = min(long, 3 * short)`
@@ -43,4 +43,4 @@ Non-PPT and custom canvases compute one effective span:
 | `banner` / `story` | 1920 | 48–63 | 56 |
 | `a4` | 1754 | 44–58 | 51 |
 
-Note: `story` has half the line width of `banner` at the same span, so portrait copy settles near the low end. Scale 1280-wide spacing/icon guidelines by `W / 1280`, and stack columns once a column holds under ~30 body chars. This table is a starting anchor (not a validation floor); never silently shrink a recurring body role to force overflow to fit.
+These sizes are starting points. At the same span, `story` has half the line width of `banner`. Stack columns when narrow lines break phrases apart. Reflow overflow before changing a recurring role.

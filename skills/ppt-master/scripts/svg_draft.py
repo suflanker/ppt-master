@@ -42,7 +42,7 @@ _HEX_RE = re.compile(r"#[0-9a-fA-F]{6}")
 
 
 def _num(value):
-    if not math.isfinite(value):
+    if isinstance(value, bool) or not math.isfinite(value):
         raise ValueError("Use finite SVG coordinates")
     text = f"{value:.8f}".rstrip("0").rstrip(".")
     return "0" if text == "-0" else text
@@ -55,11 +55,15 @@ def _attrs(**values):
 
 def _paint(channel, value):
     color, alpha = value if isinstance(value, tuple) else (value, None)
+    if not isinstance(color, str):
+        raise ValueError("Use #RRGGBB, none or url(#id)")
     if _HEX_RE.fullmatch(color):
         color = color.upper()
-    elif channel == "stop" or alpha is not None or not re.fullmatch(r"none|url\(#[\w.:-]+\)", color):
-        raise ValueError("Use #RRGGBB, (#RRGGBB, opacity), none or url(#id)")
-    if alpha is not None and not 0 <= alpha <= 1:
+    elif channel == "stop":
+        raise ValueError("Use a #RRGGBB color for a gradient stop")
+    elif value != "none" and not re.fullmatch(r"url\(#[\w.:-]+\)", color):
+        raise ValueError("Use none, #RRGGBB or url(#id), optionally pairing a paint with opacity")
+    if isinstance(value, tuple) and (type(alpha) not in (int, float) or not 0 <= alpha <= 1):
         raise ValueError("Opacity must be in [0, 1]")
     return _attrs(**{"stop-color" if channel == "stop" else channel: color, channel + "-opacity": alpha})
 

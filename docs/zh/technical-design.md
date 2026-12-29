@@ -42,7 +42,7 @@ PPT Master 不以“任意 SVG 都能转成 PPTX”为目标。`svg_output/` 使
 
 普通生成和 `beautify-pptx` 美化默认使用快速模式，明确要求规划、确认或审阅时才启用常规模式。下文第一张图展示常规模式，第二张图展示快速模式。
 
-图片还原为 PPTX 是 Generate 内另一个 fidelity profile：它需要能看图的 host，需要生成的图层使用 host 的参考图编辑能力或 `image_gen.py --reference-image`（OpenAI、Gemini），且只使用快速模式。图片还原为 PPTX 把每个规范化页面画面映射为一张幻灯片，以可见像素为表面真值，并原生还原普通文字（有 OCR 时以复核后的 OCR 结果为准）。其余像素保留在合成的去字底图里，需要独立的对象拆成经过对齐检查的图层；低清 Logo、图标、徽标或其他身份图形可根据参考图重建，但必须锁定身份、轮廓、比例、颜色和字标，禁止换成仅仅相似的替代物。Chart、table 和 data graphic 禁止生成式重建：必须使用可核对数值的原生对象、精确源资产，或标记 `manual_required`。照片和插画场景至少拆成干净背景层与人物 / 前景层。多个带 padding 包围盒且互不重叠的对象可共用一次生成 plate，再通过 grid slice 或 SVG bbox crop 拆成独立对象。整页截图 skin 始终禁止。快速模式跳过独立规划 / 确认与预览终稿化；来源理解和资源准备仍按需运行，长 roster 上的 early gate 与一次无锁最终质量门始终保留。每次只加载一份运行时流程。Create Template 有独立的工作区生命周期；Edit Native PPTX 则把既有 deck 导入保留来源的 round-trip 工作区。本文后续路线表会覆盖全部三条顶层路线。
+图片还原为 PPTX 是 Generate 内另一个 fidelity profile：它需要能看图的 host，需要生成的图层使用 host 的参考图编辑能力或 `image_gen.py --reference-image`（OpenAI、Gemini），且只使用快速模式。图片还原为 PPTX 把每个规范化页面画面映射为一张幻灯片，以可见像素为表面真值，并原生还原普通文字（有 OCR 时以复核后的 OCR 结果为准）。其余像素保留在合成的去字底图里，需要独立的对象拆成经过对齐检查的图层；低清 Logo、图标、徽标或其他身份图形可根据参考图重建，但必须锁定身份、轮廓、比例、颜色和字标，禁止换成仅仅相似的替代物。Chart、table 和 data graphic 禁止生成式重建：必须使用可核对数值的原生对象、精确源资产，或标记 `manual_required`。照片和插画场景至少拆成干净背景层与人物 / 前景层。多个带 padding 包围盒且互不重叠的对象可共用一次生成 plate，再通过 grid slice 或 SVG bbox crop 拆成独立对象。整页截图 skin 始终禁止。快速模式跳过独立规划 / 确认与预览终稿化；来源理解和资源准备仍按需运行，长 roster 上的 early gate 与一次无锁最终质量门始终保留。每次只加载一份运行时流程。Create Template 有独立的工作区生命周期；而需要死保原 PPT 外壳或零损叠加备注/旁白/动效时，则由轻量保留型 profile `edit-native-pptx` 把既有 deck 导入隔离的 round-trip 工作区。本文后续路线表会覆盖这两条顶层路线及各专门 profile。
 
 ```
 用户输入 (PDF/DOCX/XLSX/PPTX/URL/Markdown/主题文本)
@@ -68,7 +68,7 @@ PPT Master 不以“任意 SVG 都能转成 PPTX”为目标。`svg_output/` 使
     ↓
 [Executor] 执行师
     ├── 仅在用户显式请求时启动 live preview
-    ├── 先生成 P01 至 P05 → svg_quality_checker.py --stage early --json（计划 roster 不超过 6 页时跳过此门）
+    ├── 先编写 P01 至 P05 → 展开待处理的内联声明 → svg_quality_checker.py --canonical-authoring --stage early --receipt json（总页数至少 7 页时执行）
     ├── 修复全部阻断性错误并把方法规则带入后续页面，连续生成其余页面 → svg_output/
     ├── [讲稿与自定义动画，条件触发] 在终检前完成 notes/total.md 与 animations.json
     ├── [图表核验，条件触发] 含数据图表时在复合验收前独立运行 verify-charts
@@ -99,9 +99,9 @@ PPT Master 不以“任意 SVG 都能转成 PPTX”为目标。`svg_output/` 使
 来源材料或主题
     -> 按需转换 / 阅读来源，并研究已识别的事实缺口
     -> 按需读取 video-design.md，安装用户指定的可组合模板工作区
-    -> 在当前上下文解析 mode / style，并决定内容、页结构和载体
+    -> 在当前上下文完成十维规划，包括逐页构思 Composition
     -> 准备实际选中的图片 / 图标与操作 manifest；公式 LaTeX 保留在当前上下文
-    -> 逐页创作 svg_output/，总页数达到 7 页时执行中段检查
+    -> 在 svg_output/ 中逐页串行编写 SVG，总页数达到 7 页时先展开内联声明再执行中段检查
     -> 含数据图表时独立执行 verify-charts
     -> 准备已启用的讲稿和动效
     -> project_manager.py quick-verify --mode quick（展开 -> 终检 -> 拆分讲稿 -> --draft -> pptx_delivery_check -> 缩略图拼图）-> 1 次看图（+ 至多 1 轮修复）-> svg_to_pptx.py --publish-draft
@@ -117,7 +117,7 @@ PPT Master 不以“任意 SVG 都能转成 PPTX”为目标。`svg_output/` 使
 
 凡是通过 SVG 创作或重新设计页面的工作流，`svg_output/` 都是完整的页面设计权威，但这里的 SVG 专指项目合同接受的项目规范化 SVG，而不是任意浏览器可渲染的 SVG。最终幻灯片中应出现的文字、图片、形状、图示、图表 / 表格 fallback、背景和模板派生布局元素，都必须已经存在于对应页面 SVG 中，或被它明确引用。常规模式由模板、`design_spec.md` 和 `spec_lock.md` 指导 SVG 创作。快速模式则使用当前上下文决策和 SVG 中的显式值。导出器不能把规划输入当成第二层画面来源，在导出阶段补入 SVG 缺失的页面内容。
 
-SVG 规范还负责兜底视觉质量与数值行距默认值。显式用户要求、模板 / 品牌和已锁定风格可以覆盖相容的美学默认；这些上层权威未规定时，层级、字体、对齐、留白、有目的的素材使用以及按密度设置的行距范围仍然生效。两种模式都在第一页前加载 `executor-base.md` 与 `svg_slide.py describe`。高级填充、滤镜、裁切、变换与几何按需查阅 `svg-effects.md` §6.1。任何美学选择都不能覆盖技术上的 Required / Forbidden 边界。
+SVG 规范还负责兜底视觉质量与数值行距默认值。显式用户要求、模板 / 品牌和已锁定风格可以覆盖相容的美学默认。这些上层权威未规定时，层级、字体、对齐、留白、有目的的素材使用以及按密度设置的行距范围仍然生效。两种模式都在第一页前加载[执行器参考资料](../../skills/ppt-master/references/executor-base.md#executor-reference-bundle)。高级填充、滤镜、裁切、变换与几何按需查阅 `svg-effects.md` §6.1。任何美学选择都不能覆盖技术上的 Required / Forbidden 边界。
 
 最小语义标记不会削弱这条闭包。自由设计、仅 Brand/Style，以及常规模式的 `template_reuse_scope: style` 页面采用 flat 的 Slide 本地所有权：所有已表达对象保持在 Slide，不创作 Master/Layout 身份、分层或 placeholder metadata。扁平导出生成项目母版和空白版式，遵循已锁定的角色，并从成品 SVG 提取未受限制的主题色与字体。页面内容仍归属幻灯片。常规模式的 `template_reuse_scope: mirror|layout` 与由版式或整套模板提供结构的快速模式都使用 structured 路线；每张新页面从第一版 SVG 起就声明 Master/Layout 身份。固定 Master/Layout 视觉是根节点直接原子元素；可复用内容槽位是顶层 group，带显式设计区域 bounds 和一个兼容 carrier；复合 `object` 区域走显式 proxy 降级，Layout 也允许零槽。`data-pptx-role` 只补充专用 metadata 尚未表达的少量页面框架、package 或动画行为。带旧结构语义的模板包不能原地升级，也不能作为 Step 3 的 structured 输入：先通过 `create-template` 创建新工作区；原生 PPTX 只提供包内仍然存在的事实，旧 SVG 只作为视觉参考；随后由 Generate PPTX 路线按照 AI 推导的应用计划创作新页面。flat 项目是有意不带 mapping，不算 legacy。导出器不推断、修补或迁移 Master/Layout 归属与 placeholder。快速模式只根据已经显式且全页完整的 SVG 合同判断使用 flat 还是 structured 打包。
 
@@ -156,12 +156,12 @@ SVG 规范还负责兜底视觉质量与数值行距默认值。显式用户要�
 | 普通生成，包括新建旁白演示、自动播放演示或视频 | 生成 PPTX，默认使用快速模式 | 遵循明确要求，在上下文中准备来源和资源，逐页创作，执行无锁最终检查并验证草稿后发布 |
 | PPTX 作为源材料，用户允许重构故事和页结构 | Generate PPTX，经 `ppt_to_md` + `pptx_intake` | PPTX 身份和几何是事实与候选，不是复刻约束 |
 | 用一份或多份参考 PPTX 一次性借鉴视觉风格 / 版式，结合新内容或新主题生成演示 | Generate PPTX + `project_manager.py inspect-reference` | 在 `analysis/reference_decks/<slug>/` 下生成缩略图拼图、紧凑 SVG 与提取素材，不把参考 PPTX 导入 `sources/`，也不创建长期模板工作区；随后由 Generate 围绕新内容创作 |
-| 原生 PPTX 壳 + 新材料 / 新主题（保留既有原生幻灯片骨架并套壳填充/修改） | Edit Native PPTX（`edit-native-pptx`） | 导入 round-trip 工作区；用 `page_plan.json` 选页、重排、重复或省略，只编辑计划中的页面 |
+| 原生 PPTX 壳 + 具体新材料（明确要求保留既有原生幻灯片骨架并套壳填充/修改） | Edit Native PPTX profile（`edit-native-pptx`） | 导入隔离的 `--roundtrip` 工作区；按需用 `page_plan.json` 选页、重排、重复或省略，只编辑目标页面 |
 | 现有 PPTX，页数 / 页序 / 措辞 1:1 保留，只改善排版 | Generate PPTX + `beautify-pptx` profile | 内容和分页锁定。默认使用快速模式，明确要求规划、确认或审阅时使用常规模式 |
-| 已完成 PPTX，保持内容 / 布局稳定，只加讲稿、音频、计时、转场 | Edit Native PPTX（`edit-native-pptx`） | 在保留来源的页面上叠加增强，不重建可见作者内容 |
+| 已完成 PPTX，保持内容 / 布局稳定，只加讲稿、音频、计时、转场或对象动画 | Edit Native PPTX profile（`edit-native-pptx`） | 在保留来源的页面上叠加增强，不重建可见作者内容（`rebuilt=0`） |
 | 用户想从一个或多个 PPTX/SVG、图片/PDF、文档/网站、品牌资产、直接文字或混合参考材料包构建可复用模板工作区 | Create Template（`create-template`） | 固定入口读取每个适用证据通道，只分派一个 Create Brand、Create Style、Create Layout 或 Create Deck 子工作流，再返回工作区根目录，供快速模式直接应用或常规模式选择；结构型子工作流可导出审阅 PPTX |
 | 常规模式进入规划；本次运行可能已带精确工作区 root 或 Create Template handoff | Generate PPTX Stage 1 | Step 3 只准备候选；Stage 1 同时确认沟通与自由设计/模板使用；普通请求默认自由设计，明确模板意图或任意 root 默认模板模式，且只有单 root 会预选；随后校验并安装所选工作区，再进入 Stage 2 |
-| 用户要求调整对象级动画顺序 / 效果 / 计时 | Generate PPTX + `customize-animations` 阶段 | 通过 `animations.json` 控制可选导出策略 |
+| 用户要求在 Generate 项目中调整对象级动画顺序 / 效果 / 计时 | Generate PPTX + `customize-animations` 阶段 | 通过 `animations.json` 控制可选导出策略（既有 PPTX 保原壳加对象动画走 `edit-native-pptx` §4） |
 | 用户要求预览、选择、标注或重导出浏览器编辑 | 常规模式 + `live-preview` 阶段 | 标注只在规定交接点应用 |
 
 AI 根据请求直接确定路线和模式，不展示菜单。仅当现有 PPTX 的处理意图不清时，才询问一次预期结果。原生编辑保留原设计，`beautify-pptx` 保留措辞、页数和页序并重新排版，全新重做则可以重构叙事。后两种都默认使用快速模式。明确的规划或审阅需求优先于速度要求。常规模式的触发条件详见[路由规则](../../skills/ppt-master/workflows/routing.md)。
@@ -417,7 +417,7 @@ PPT Master 把拥有 deck 状态的 Strategist、Image_Generator 和 Executor �
 
 **为什么是角色专属 reference 而不是一个超大 prompt。** Strategist 跑的是「跟用户协商」模式（开放式、对话式、可以回退），Executor 跑的是「产出严格 XML」模式：不得重选上游方案或漏掉必需属性，但在 Design Spec 留出的范围内仍拥有几何、构图、层级和视觉处理的实现权。把两者塞进同一个 prompt，强迫模型在同一个 turn 里持守相互矛盾的纪律——所有混合模式的 prompt 工程病灶都会出现。按角色拆开，每个角色只加载它需要的、扔掉其他。
 
-**常规模式的确认以「约束优先、默认不设限」为核心。** Step 3 只在内部准备候选；Stage 1 一次性确认可选的 `reference_doc`（参考规范文档）、基础沟通信息、画布与自由设计/使用模板选择。模板不会改写沟通目标；精确 root 或交接 root 的 kind 与画布可以影响推荐的画布与页数范围，画布与项目初始化不一致时则是可见的 Stage-1 决定。只有 Stage 1 确认后，Agent 才把所选模板安装成项目本地 `spec`，并仅在安装模板时推导可编辑的 `template_application` 自然语言（内部复用/遵循模式保持隐藏）。Stage 2 打开一屏约束板，不再预读风格目录，也不再由 AI 提前编造三套设计方向：所有未指定维度默认保持**不设限（Unrestricted）**，用户只需填写自由格式的 `custom_requirements`，按需限制页数、`image_usage`、`delivery_purpose`、阅读模式、大纲模式（`unrestricted` 或 `planned`）、`refine_spec`、讲稿/动画/旁白主动开关，或按需展开折叠的视觉约束项（`mode`、`visual_style`、`color`、`typography`、`icons`、`image_rendering`）。内置目录细节文件不会在规划阶段预加载，仅在用户或已安装模板明确点名某个目录 ID 时按需读取。公式处理不是用户选择的生产策略：结构性数学内容在创作时直接成为原生公式 marker。三个主动执行值是用户未明确要求时的兜底策略，不是能力禁用开关；优先级固定为「用户最新明确指令 → 最终 Stage 2 → `true / true / false` 默认值」。生成图直接继承整套 PPT 的色彩锚点，不再单设冲突的图片调色选择。最终状态有两个等价载体：默认 UI 路径在最终等待返回后只读取一次 `confirm_ui/result.json`；显式 chat-only 或委托路径保留等价的最终确认摘要，并可不产生 `result.json`。两条路径都会把最小基线与明确受限的章节固化到同一份 `design_spec.md` 并完成 Gate 1 fidelity。未开启审核时立即运行 `project_manager.py compile-lock` 编译 `spec_lock.md`；`refine_spec: true` 时在 `spec_lock.md` 之前暂停，用户可通过聊天或 `spec_review` 修订同一份 `design_spec.md`，明确批准后再编译锁。流程不维护第二份 Design Spec 或并行 lock，锁编译与下游执行也不再回读确认通道。仅 `Outline Mode: planned` 包含 §IX 逐页内容。
+**常规模式的确认以「约束优先、默认不设限」为核心。** Step 3 只在内部准备候选；Stage 1 一次性确认可选的 `reference_doc`（参考规范文档）、基础沟通信息、画布与自由设计/使用模板选择。模板不会改写沟通目标；精确 root 或交接 root 的 kind 与画布可以影响推荐的画布与页数范围，画布与项目初始化不一致时则是可见的 Stage-1 决定。只有 Stage 1 确认后，Agent 才把所选模板安装成项目本地 `spec`，并仅在安装模板时推导可编辑的 `template_application` 自然语言（内部复用/遵循模式保持隐藏）。Stage 2 前，Strategist 一次性读取 `plan-core.md` 与三份目录 `_index.md` 以提供非绑定建议，同时在一屏约束板上让所有未指定维度保持**不设限（Unrestricted）**（不再由 AI 提前编造三套候选设计方向）：用户可填写自由格式的 `custom_requirements`，按需限制页数、`image_usage`、`delivery_purpose`、阅读模式、大纲模式（`unrestricted` 或 `planned`）、`refine_spec`、讲稿/动画/旁白主动开关，或按需展开折叠的视觉约束项（`mode`、`visual_style`、`color`、`typography`、`icons`、`image_rendering`）。单份目录细节文件在规划阶段仅在用户或已安装模板明确点名目录 ID 时按需读取；进入 Step 6 自由设计实现时，至少探索 3 份相关视觉风格文件（上不封顶），并完整读取全部采用项。公式处理不是用户选择的生产策略：结构性数学内容在创作时直接成为原生公式 marker。三个主动执行值是用户未明确要求时的兜底策略，不是能力禁用开关；优先级固定为「用户最新明确指令 → 最终 Stage 2 → `true / true / false` 默认值」。生成图直接继承整套 PPT 的色彩锚点，不再单设冲突的图片调色选择。最终状态有两个等价载体：默认 UI 路径在最终等待返回后只读取一次 `confirm_ui/result.json`；显式 chat-only 或委托路径保留等价的最终确认摘要，并可不产生 `result.json`。两条路径都会写入完整的 10 节 `design_spec.md`——将确认约束写入正常标题、将 AI 自主构思的开放章节或子节标记为 `(Reference)`——并完成 Gate 1 fidelity。未开启审核时立即运行 `project_manager.py compile-lock` 编译 `spec_lock.md`，只锁定明确限制、跳过所有 `(Reference)` 章节；`refine_spec: true` 时在 `spec_lock.md` 之前暂停，用户可通过聊天或 `spec_review` 修订同一份 `design_spec.md`，明确批准后再编译锁。流程不维护第二份 Design Spec 或并行 lock，锁编译与下游执行也不再回读确认通道。`Outline Mode: planned` 写入绑定版 `## IX. Content Outline`，`Outline Mode: unrestricted` 写入可自由调整的 `## IX. Content Outline (Reference)` 工作大纲（历史旧稿仍兼容省略 §IX）。
 
 最终 Stage 2 确认的三个主动执行值始终保留为相互独立的原始证据。
 尤其是，启用旁白可以在 Design Spec 中启用 Speaker Notes 的最终有效结果，
@@ -466,7 +466,9 @@ relationship；带页计划时只在输出目标唯一时重映射内部跳转�
 
 全路由通用的停止 / 继续规则以 [`failure-recovery.md`](../../skills/ppt-master/workflows/governance/failure-recovery.md) 为准；其中具体故障矩阵与续跑入口目前覆盖 Generate PPTX。本节不复制这些规则。
 
-其中三条边界尤其关键。第一，主代理用 `svg_slide.py` 为每张扁平页面编写独立构图函数，结构化页面和图片还原逐页手写 SVG。通用模板循环会丢失逐页判断和视觉连续性。第二，流程节奏是 `P01–P05 → early gate（roster 不超过 6 页时跳过）→ 不间断生成其余页面 → final gate`。前五页是方法样本：执行者先修复全部阻断性错误，再把已解决的方法规则带入后续页面；其余页面之间不分批，也不插入 checker，每次 checker 调用都必须紧跟一个 gate 点或一轮合并修复。快速模式仍逐页串行创作并以 P01 为视觉锚点，在 7 页及以上 roster 上共用同一道 early gate，并在完整 roster 生成后运行一次无锁 final gate。第三，路由是确定性的：原生 PPTX 模板、beautify、Edit Native PPTX、自定义动画、live preview 等触发条件已经在仓库里定义清楚时，不再额外抛给用户一个开放式路线选择题。
+主代理默认按[执行器契约](../../skills/ppt-master/references/executor-base.md)逐页串行手写扁平页面的原生 SVG，以便结合前一页构图安排下一页。`svg_slide.py` 保留为可选的 Python 辅助工具。结构化页面和图片还原沿用各自的 SVG 契约。
+
+总页数达到 7 页时，两种模式都会集中检查 P01 至 P05，将修正后的做法用于后续页面，连续创作至终检。快速模式以 P01 为视觉基准，完整页面就绪后执行无锁终检。具体检查时机和条件阶段由所选流程决定。
 
 在常规模式下，AI 每次切换角色前都要读取 `references/<role>.md`。新角色的指令有助于避免沿用上一角色的做法。对话中的角色切换标记让用户能追溯每项决策由哪个角色作出。
 
@@ -474,13 +476,17 @@ relationship；带页计划时只在输出目标唯一时重映射内部跳转�
 
 ## 设计规范的传播：spec_lock.md 作为上下文执行契约
 
-常规模式以 `design_spec.md` 为唯一编写的设计真源，记录基础要求、必覆盖内容、可复用资源及明确限制。仅 `Outline Mode: planned` 包含 §IX 逐页大纲。大纲不设限时，执行器依据来源和必覆盖内容组织页面。
+常规模式以 `design_spec.md` 为唯一编写的设计真源。新项目写入完整的 10 节方案：基础要求、必覆盖内容、可复用资源与明确限制写在正常标题下，AI 自主构思的开放章节或子节标记为 `(Reference)`，由 `compile-lock` 跳过从而只锁定明确限制（兼容历史旧稿省略开放章节）。`Outline Mode: planned` 使用绑定版 `## IX. Content Outline`；`Outline Mode: unrestricted` 写入可自由调整的 `## IX. Content Outline (Reference)` 工作大纲，执行器可依据来源与必覆盖内容自由重排。
+
+两种大纲都按[规划核心 §4.1](../../skills/ppt-master/references/plan-core.md#41-per-slide-composition)在每页的 `Composition` 中构思视觉隐喻与阅读路径。即使页序已锁定，构图仍是可调整的参考，除非显式标记 `(binding)`。快速模式将同样的规划保留在当前上下文中。
 
 如需审核，先完成审核，再由 `project_manager.py compile-lock` 从当前设计规范编译 `spec_lock.md`。规范变更后重新编译。[常规模式第 6 步](../../skills/ppt-master/workflows/generate-pptx.md#step-6-lean-unified-authoring-executor-phase)在上下文完整时复用两份产物，新会话、续接或压缩后重新加载。未限制的配色与字体由执行器统一选择，导出时从成品 SVG 提取相应主题角色。
 
 图片池支持跨页复用。详细大纲中显式标记的 `Images (binding)` 仍然具有约束力。规划时可用 33 项图表和 6 项表格参考。设计轮廓或连接关系时，执行器可按需查阅包含 176 个形状和 11 个连接器的 Office 预设词表。
 
-`page_visualizations` 的每一行把一页映射到一个 `chart/<key>` 或 `table/<key>` 参考。Executor 读取 §VII 的用途说明并运行 `visualization_recall.py validate`。39 个规范引用对应 24 份静态 SVG 和 15 个生成器条目。[`data_visual_svg.py`](../../skills/ppt-master/scripts/docs/data-visual.md) 根据同一份输入计算图形，在符合原生条件时同步生成元数据和可见图形指纹。加权词云复用 `diagram_fragment_svg.py`。验证与质检前只原位展开明确声明的对象。最终的编码方式和几何布局仍可调整，交付原生对象仍需显式启用 `--native-charts-and-tables`。
+`page_visualizations` 的每一行把一页映射到一个 `chart/<key>` 或 `table/<key>` 参考。Executor 读取 §VII 的用途说明并运行 `visualization_recall.py validate`。39 个规范引用对应 13 个静态 SVG 路径和 26 个生成器条目。[`data_visual_svg.py`](../../skills/ppt-master/scripts/docs/data-visual.md) 根据同一份输入计算图形，在符合原生条件时同步生成元数据和可见图形指纹。最终的编码方式和几何布局仍可调整，替换为原生图表和表格仍需显式启用 `--native-charts-and-tables`。
+
+[`diagram_fragment_svg.py`](../../skills/ppt-master/scripts/docs/diagram-fragment.md) 将 `data-pptx-diagram="1"` 内联声明展开为可编辑的 SVG 组，也支持加权词云。`quick-verify` 在终检前自动运行所需的[内联展开工具](../../skills/ppt-master/scripts/docs/svg-pipeline.md#inline-expansion)。未展开的图解声明会阻止导出。
 
 规划详细大纲时，定性结构直接在 §IX 描述并根据这些关系现场生成，没有 §VII 行、`page_visualizations` key 或 catalog SVG。旧 `page_charts` 仍可读取，但新规划不再写入；历史 Structure bare key 只保留为不带 SVG reference 的语义意图。选定 `custom` 方向时，lock 还承载已消解的 `mode_behavior` / `visual_style_behavior`。每个 `custom` 可以使用零个、一个或多个目录基础，参考数量没有固定上限；只要实际使用了目录内容，就用可选的 `mode_references` / `visual_style_references` / `image_rendering_references` 记录全部精确 `id`。单个 `id` 可以原样承担完整 `preset` 行为；多个 `id` 则必须各自承担不同的可执行职责。这些 `id` 保留来源、约束实现并限定唯一允许读取的细节文件；真正全新的 `custom` 省略对应参考字段。`template_reuse_scope: mirror|layout` 项目的 lock 还承载 `page_layouts`（每页继承哪个输入模板 SVG）、唯一的 `pptx_masters` / `pptx_layouts` 定义，以及 `page_pptx_layouts` 页面分配；`template_reuse_scope: style`、自由设计和 brand-only 项目使用 `pptx_structure.mode: flat`，那些段整段省略，而不是写成空值。其余字段的空值本身仍是信号：没有 catalog 参考、没有图片，很多时候是设计选择，而不是漏填。
 
@@ -547,7 +553,7 @@ relationship；带页计划时只在输出目标唯一时重映射内部跳转�
 
 ## 图文构图：P / M / A / C
 
-[`references/image-layout-patterns.md`](../../skills/ppt-master/references/image-layout-patterns.md) 改为在需要高级图文构图规划或创作时按需读取，而不再为每份含图演示文稿常驻预加载。原生公式使用普通页面构图及 marker 自身边界，不走图片资源 pattern。当前图片模式按构图责任组织：
+执行器在 P01 前加载的参考资料包括 [90 种图文构图模式](../../skills/ppt-master/references/image-layout-patterns.md)。原生公式使用普通页面构图和自身标记的边界。图文构图模式按用途分类。
 
 - **P · Primary Structures** —— 单图、图作画布与多图系统构成页面骨架。
 - **M · Modifier Layers** —— 在既有骨架上加入裁切 / 揭示、色调 / 焦点或框饰 / 摆放 / 层次处理。
@@ -556,7 +562,7 @@ relationship；带页计划时只在输出目标唯一时重映射内部跳转�
 
 **为什么词汇库还需要组合手册。** 只有能力发现，并不足以教会模型稳定构图。组合手册把页面任务压缩成一条决策链：选择 `P` 骨架、明确图文整合需求或风格角色、加入能承担该任务的最小 `M`、仅在准备资产已存在时采用 `A`、仅在有明确跨页关系时加入 `C`，并在下一层已经不再产生收益时停止。高收益组合只是帮助回忆的范例，不是每份 deck 都必须覆盖的配方。
 
-**为什么按需查阅灵感库仍不设置目录或层数配额。** 它用于扩展构图选择，不定义合法输出。一页可以由一个或多个 `P` 构成，按需叠加 `M`、已有资产支持的 `A` 或跨页 `C`，也可以完全不引用编号，直接使用更适合叙事和层级的自由构图。
+**灵感库如何支持自由构图。** 一页可以由一个或多个 `P` 构成，按需叠加 `M`、已有资产支持的 `A` 或跨页 `C`，也可以完全不引用编号，直接使用更适合叙事和层级的自由构图。
 
 **为什么采用两级 id。** `#P2-01`、`#M1-01` 这类编号会同时暴露构图责任与局部家族，让组合一眼可读；末尾序号跟随当前浏览顺序，不承担历史编号兼容。它们只是提示词词汇，不是运行时 effect code：Executor 根据条目里的构图说明自由实现，导出器不会把某个 id 映射成固定 DrawingML。
 
@@ -590,6 +596,8 @@ SVG 与 DrawingML 的表达模型并不等价，因此主编译路径不把“�
 **为什么放在后处理之前，而不是之后。** 后处理会重写 SVG（图标嵌入、图片内联），会掩盖源级别违规。直接读 `svg_output/` 抓的是 Executor 的实际输出，先于任何可能掩盖 bug 的清理动作。
 
 **为什么流程有 early 与 final 两道检查。** early gate 把前五张页面当作方法样本：先区分 method-level、page-local 与未覆盖能力，完整审阅该轮 issue set，再在合并修复循环中消除全部 blocking error，并处理选定的 advisory warning；roster 不超过 6 页时跳过它、直接进 final gate。通过后，其余页面连续生成且不插入 checker；final gate 才对完整作者源做发布前检查。前者校准方法，后者验证全集，不能互相替代。
+
+**构图统计。** P05 检查与 `quick-verify` 在 `framing` 中提供 `content_pages`、`shared_top_header_pages` 和 `non_rect_visual_pages`。这些计数只描述已检查的页面，不设配额、不产生警告，也不影响退出状态。紧凑回执空间不足时会优先保留诊断与交付信息，可能省略这些统计。
 
 **严重性模型：error 阻塞、warning 不阻塞，且有意没有 auto-fix。** 严重性不按“是否符合推荐写法”划分，而按“能否确定、合法地映射”划分：
 
@@ -778,17 +786,17 @@ ChartEx 导入被有意限制为 7 个已验证数据模型：`treemap`、`sunbu
 
 ## 顶层路线与支撑文档
 
-[`workflows/index.md`](../../skills/ppt-master/workflows/index.md) 是仅供维护者使用的目录，不进入任务加载链。运行时路线选择以 [`workflows/routing.md`](../../skills/ppt-master/workflows/routing.md) 为权威。PPT Master 只有三条顶层产物路线：Generate PPTX、Create Template、Edit Native PPTX。用户请求只能进入其中一条；任何支撑文档都不与它们竞争。
+[`workflows/index.md`](../../skills/ppt-master/workflows/index.md) 是仅供维护者使用的目录，不进入任务加载链。运行时路线选择以 [`workflows/routing.md`](../../skills/ppt-master/workflows/routing.md) 为权威。PPT Master 只有两条顶层产物路线：Generate PPTX（含 `quick-generate`、`beautify-pptx`、`image-to-pptx` 以及隔离的保留来源型 `edit-native-pptx` profile）和 Create Template。用户请求只能进入其中一条；任何支撑文档都不与它们竞争。
 
 支撑文件保持拆分，只是为了收紧路线合同，并在需要时加载可选上下文：
 
 | 分类 | 文档 | 归属路线 |
 |---|---|---|
-| 生成 profile | `image-to-pptx`、`beautify-pptx`、`quick-generate` | 图片还原为 PPTX 需要能看图的 host、只使用快速模式，规范化页面画面、在去字底图上原生还原普通文字，必要时在严格视觉锁下重建低清身份 / 装饰图形，但 chart / table / data graphic 只能使用可核对数值的原生对象、精确源资产或 `manual_required`，并把场景至少拆成干净背景层与人物 / 前景层；Beautify 保留措辞 / 页数 / 页序并重做布局，默认使用快速模式，可按需启用常规模式进行规划 |
+| profile 模式 | `quick-generate`、`beautify-pptx`、`image-to-pptx`、`edit-native-pptx` | `quick-generate` 是默认一步直出运行时；`beautify-pptx` 保留措辞 / 页数 / 页序并重做布局；`image-to-pptx` 在快速模式下将页面画面原生还原为分层 PPTX；`edit-native-pptx` 在需要死保原 PPT 外壳或零损叠加备注 / 旁白 / 动效（`rebuilt=0`）时运行隔离的 `--roundtrip` 工作区 |
 | 模板子工作流 | `create-brand`、`create-style`、`create-layout`、`create-deck` | Create Template 在“仅身份 / 无 roster 的方向与方法 / 品牌中立且应用中立的结构 / 应用语境与身份结构一体化”中只分派一个 |
 | 模板输入阶段 | `apply-template-workspace` | 常规模式第一阶段确认至少一个工作区后、Stage 2 前运行；自由设计跳过安装，快速模式可直接提供精确 root |
 | 生成阶段 | `topic-research`、`resume-execute`、`refine-spec`、`verify-charts`、`visual-review`、`live-preview`、`customize-animations` | Generate PPTX 中各自定义的 intake、planning、editing、quality 或 post-processing 节点 |
 | 共享阶段 | `generate-audio` | Generate PPTX 后处理，或 Edit Native PPTX 的旁白集成 |
-| 治理文档 | `failure-recovery` | 三条顶层路线的全局停止 / 继续规则；Generate PPTX 的具体故障矩阵与续跑入口 |
+| 治理文档 | `failure-recovery` | 跨路线的全局停止 / 继续规则；Generate PPTX 的具体故障矩阵与续跑入口 |
 
 这种分类是职责边界，不是文件命名偏好。只有出现不同的产物生命周期和修改模型时，才新增顶层路线；Create Template 内按模板类型区分的执行归入子工作流，路线内的可选行为归入 profile 或 stage，跨路线政策归入 governance。

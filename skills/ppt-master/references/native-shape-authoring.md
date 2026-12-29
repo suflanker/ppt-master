@@ -1,12 +1,12 @@
-> Machine metadata and validation details: [`svg-contract.md`](../scripts/docs/svg-contract.md) §1.4–§1.5. Full 187-name preset list: [`preset-shape-vocabulary.md`](./preset-shape-vocabulary.md) (on demand in Generate).
+> Machine metadata and validation details: [`svg-contract.md`](../scripts/docs/svg-contract.md) §1.4–§1.5. Full 187-name preset list: [`preset-shape-vocabulary.md`](./preset-shape-vocabulary.md) (resident in Generate).
 
 # Native Shape Authoring Reference
 
 Author editable DrawingML presets and PowerPoint-style Boolean contours. For allowed preset generators and atom integrity follow [`shared-standards-core.md`](./shared-standards-core.md) §1.5; for contour selection by visual role see [`executor-base.md`](./executor-base.md) §1.3.
 
-## 1. Inline Preset Shorthand (Default) and Fragment Helpers
+## 1. Inline Preset Shorthand (Raw SVG) and Fragment Helpers
 
-**Inline shorthand (Generate default)** — Write empty elements in `svg_output/*.svg`. Live Preview renders them immediately. Give drawn shapes visible paint. Omit a shape ID for automatic naming. Connector presets infer their object kind and need a stroke.
+**Inline shorthand** — Write empty elements in `svg_output/*.svg`. Live Preview renders them immediately. Give drawn shapes visible paint. Omit a shape ID for automatic naming. Connector presets infer their object kind and need a stroke.
 
 ```xml
 <g id="stage" data-pptx-preset="homePlate" data-pptx-frame="80 200 240 72" fill="#2563EB"/>
@@ -50,7 +50,7 @@ Use `data-pptx-frame` for `<g>`. A `<rect>` or `<clipPath>` may instead use `x`/
 
 **Connectors** — Use `--object-kind connector --fill none` and a visible stroke. To attach either end, align it with a same-slide shape site (`describe --frame`) and pass `--start-target ID:IDX` or `--end-target ID:IDX`. Unattached diagram elbows use fixed routes.
 
-**Line syntax** — `--stroke-dasharray` accepts preset sequences or a custom pair of positive unitless decimals separated by spaces or a single comma. Set an explicit miter limit with `--stroke-linejoin miter --stroke-miterlimit <limit>`.
+**Line syntax** — `--stroke-dasharray` accepts preset or custom sequences of positive unitless decimals separated by spaces or a single comma. Set an explicit miter limit with `--stroke-linejoin miter --stroke-miterlimit <limit>`.
 
 **Image clips** — `--as-clip-path` or `"as_clip_path": true` emits a geometry-only `<clipPath id="…"><path d="…"/></clipPath>` for `<defs>`. Each result needs one simple closed contour without holes or disconnected parts. For presets omit `name`, paint, and filters. Connectors and multi-layer presets are ineligible. Rotation bakes into the path before the in-frame bounds check.
 
@@ -110,7 +110,7 @@ Use `data-pptx-frame` for `<g>`. A `<rect>` or `<clipPath>` may instead use `x`/
 | Shape text | Stays outside atomic preset fragments as editable sibling `<text>` |
 | Open strokes | For an unfilled `arc` or connector, add `--marker-start "url(#tip)"` or `--marker-end "url(#tip)"`. Define the marker in page `<defs>` per [`shared-standards-core.md`](./shared-standards-core.md) §1.1. |
 | Gradient / pattern / dash | Supported directly on `preset_shape_svg.py` (solid/gradient/pattern fill; solid/gradient/dash stroke); exports as native `a:gradFill`, `a:pattFill`, and line dashes |
-| Shadows & glows | Pass one page-defined filter via `--filter-id` (shape presets only, [`svg-effects.md`](./svg-effects.md) §6.4) |
+| Shadows & glows | Pass one page-defined filter via `--filter-id` (shape presets and validated compact connectors, [`svg-effects.md`](./svg-effects.md) §6.4) |
 | Booleans in PPTX | Export as editable `a:custGeom` (discarding operand history); keep siblings independent when separate editing or Morphing matters |
 
 ## 6. Boolean Materialization Contract

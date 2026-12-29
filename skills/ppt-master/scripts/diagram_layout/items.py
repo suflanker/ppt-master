@@ -24,6 +24,7 @@ from pptx_to_svg.preset_authoring import render_preset_shape_fragment
 from svg_authoring_contract import normalize_compact_authoring_tree
 from svg_to_pptx.drawingml.connectors import connection_sites, connection_tolerance
 from svg_to_pptx.drawingml.utils import transform_point
+from text_measure import write_wrapped_text
 
 from . import medallion
 from .colors import contrast_text, readable, tint_toward
@@ -118,7 +119,8 @@ def _surface(group, placed, ident, spec):
         if style != "minimal-line":
             rect.set("rx", fmt(shape.h / 2 if style == "pill" else item.metrics.corner_radius))
         return
-    ET.SubElement(group, "rect", _rect_attrs(box), fill=node.fill)
+    if (node.fill or "").strip().lower() not in ("", "none", "transparent"):
+        ET.SubElement(group, "rect", _rect_attrs(box), fill=node.fill)
     thickness = max(1, round(theme.body_size * 0.22))
     stripe = box._replace(h=thickness) if style == "top-rule" else box._replace(w=thickness)
     ET.SubElement(group, "rect", _rect_attrs(stripe), fill=node.accent)
@@ -181,13 +183,15 @@ def paint_content(group: ET.Element, placed: Placement, theme: Theme, *, title_c
             text.set("font-weight", "bold")
         if block.anchor != "start":
             text.set("text-anchor", block.anchor)
-        text.text = block.lines[0]
-        for index, line in enumerate(block.lines[1:], 1):
-            span = ET.SubElement(text, "tspan", x=tx, dy=fmt(block.dy))
-            if index in block.paragraph_starts:
-                span.set("data-paragraph-soft-break", "0")
-                span.set("data-paragraph-line-break", "1")
-            span.text = line
+        if block.paragraph_starts:
+            # Headers can share a row with icons or values. Only body text
+            # has the full safe span, clipped symmetrically for a middle anchor.
+            width = block.width
+            if block.role == "body":
+                left, right = block.x - item.safe.x, item.safe.right - block.x
+                width = {"start": right, "end": left, "middle": 2 * min(left, right)}[block.anchor]
+            text.set("data-pptx-reflow-width", fmt(width))
+        write_wrapped_text(text, block.lines, block.joins, fmt(block.dy))
 
 
 def _node_sites(group, spec, layout):
@@ -198,8 +202,11 @@ def _node_sites(group, spec, layout):
     groups = {child.get("id"): child for child in group.findall("g")}
     targets = {}
     for index, node in enumerate(spec.nodes, 1):
-        style = layout.nodes[node.id].item.metrics.node.item_style
-        if style == "underline":
+        placed_node = layout.nodes[node.id].item.metrics.node
+        style = placed_node.item_style
+        if style == "underline" or (
+            style in ("top-rule", "left-accent") and (placed_node.fill or "").strip().lower() == "none"
+        ):
             continue
         # Node painters draw the backing surface first. A projecting seal may
         # be the actual contact on a badge card, independently of the panel.

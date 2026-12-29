@@ -1595,6 +1595,7 @@ def _write_postflight_report(
     dangerous_nonconforming_export: bool,
     authoring_roundtrip: dict[str, object] | None,
     native_objects_requested: bool = False,
+    native_expectations: list[dict] | None = None,
     require_canonical: bool = False,
     draft: bool = False,
 ) -> _PostflightReceipt:
@@ -1674,6 +1675,7 @@ def _write_postflight_report(
             'authoring_roundtrip': authoring_roundtrip,
         },
         'package': package,
+        'native_expectations': native_expectations or [],
         'checks': {
             'zip_integrity': 'passed',
             'slide_count': 'passed',
@@ -2004,7 +2006,7 @@ def _native_object_preflight_findings(
             ancestors: list[ET.Element] = []
             parent = parent_map.get(elem)
             while parent is not None and parent is not root:
-                if parent.tag.rsplit('}', 1)[-1] == 'g':
+                if parent.tag.rsplit('}', 1)[-1] in {'g', 'a', 'svg'}:
                     ancestors.append(parent)
                 parent = parent_map.get(parent)
             try:
@@ -3581,37 +3583,6 @@ Recorded narration:
             print(f"Error: {error}", file=sys.stderr)
         return 1
 
-    config_warnings: list[str] = []
-    if animation_config:
-        reference_messages = validate_animation_config(
-            project_path,
-            animation_config,
-            svg_files=native_files,
-        )
-        config_warnings = [
-            message for message in reference_messages
-            if ' has no id and cannot be customized in animations.json' in message
-        ]
-        reference_errors = [
-            message for message in reference_messages
-            if message not in config_warnings
-        ]
-        if reference_errors:
-            for error in reference_errors:
-                print(f"Error: {error}", file=sys.stderr)
-            return 1
-
-    if animation_config and verbose:
-        config_label = (
-            effective_animation_config
-            or str(project_path / 'animations.json')
-        )
-        print(f"  Animation config: {config_label}")
-        for warning in config_warnings:
-            print(f"  [warn] {warning}")
-    elif args.no_animations and verbose:
-        print("  Animations: disabled")
-
     inherited_motion: dict[str, object] = {}
     if args.inherit_motion_from:
         try:
@@ -3829,6 +3800,39 @@ Recorded narration:
         ),
     }
 
+    config_warnings: list[str] = []
+    if animation_config or transition == 'morph':
+        reference_messages = validate_animation_config(
+            project_path,
+            animation_config or {},
+            svg_files=native_files,
+            default_transition=transition or 'none',
+            override_transition=animation_cli_overrides['transition'],
+        )
+        config_warnings = [
+            message for message in reference_messages
+            if ' has no id and cannot be customized in animations.json' in message
+        ]
+        reference_errors = [
+            message for message in reference_messages
+            if message not in config_warnings
+        ]
+        if reference_errors:
+            for error in reference_errors:
+                print(f"Error: {error}", file=sys.stderr)
+            return 1
+
+    if animation_config and verbose:
+        config_label = (
+            effective_animation_config
+            or str(project_path / 'animations.json')
+        )
+        print(f"  Animation config: {config_label}")
+        for warning in config_warnings:
+            print(f"  [warn] {warning}")
+    elif args.no_animations and verbose:
+        print("  Animations: disabled")
+
     kiosk = args.kiosk or inherited_motion.get('kiosk') is True
     deck_motion: dict[str, object] = {
         'kiosk': kiosk,
@@ -3898,6 +3902,7 @@ Recorded narration:
         if isinstance(metadata_title, str) and metadata_title.strip():
             structure_name = metadata_title
 
+    native_expectations: list[dict] = []
     shared_kwargs = dict(
         canvas_format=canvas_format,
         expected_viewbox=expected_viewbox,
@@ -3930,6 +3935,7 @@ Recorded narration:
         image_scale=args.image_scale,
         image_quality=args.image_quality,
         native_objects=use_native_objects,
+        native_expectations=native_expectations,
         pptx_structure=pptx_structure,
         structured_baseline=structured_baseline,
         baseline_layout_specs=baseline_layout_specs,
@@ -4009,6 +4015,7 @@ Recorded narration:
                 ),
                 authoring_roundtrip=authoring_roundtrip_report,
                 native_objects_requested=use_native_objects,
+                native_expectations=native_expectations,
                 require_canonical=release_quality_gate,
                 draft=args.draft,
             )

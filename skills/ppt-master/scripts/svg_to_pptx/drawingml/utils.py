@@ -68,7 +68,7 @@ _WINDOWS_EA_FACES = {
 EA_FONTS = _WINDOWS_EA_FACES | {
     'PingFang SC', 'PingFang TC', 'PingFang HK',
     'Microsoft JhengHei',
-    'SimSun', 'SimHei', 'FangSong', 'KaiTi', 'STKaiti',
+    'SimSun', 'NSimSun', 'SimHei', 'FangSong', 'KaiTi', 'STKaiti',
     'STHeiti', 'STSong', 'STFangsong', 'STXihei', 'STZhongsong',
     'Hiragino Sans', 'Hiragino Sans GB', 'Hiragino Mincho ProN',
     'Hiragino Kaku Gothic ProN', 'Hiragino Kaku Gothic Pro',
@@ -105,7 +105,6 @@ SYSTEM_FONTS = {'system-ui', '-apple-system', 'BlinkMacSystemFont'}
 
 # macOS/Linux-only fonts -> Windows equivalents
 FONT_FALLBACK_WIN = {
-    '微软雅黑': 'Microsoft YaHei',
     'PingFang SC': 'Microsoft YaHei',
     'PingFang TC': 'Microsoft JhengHei',
     'PingFang HK': 'Microsoft JhengHei',
@@ -171,17 +170,40 @@ GENERIC_FONT_MAP = {
     'serif': 'Times New Roman',
 }
 
-_FONT_CANONICAL_NAMES = {
-    name.casefold(): name
-    for name in EA_FONTS | SYSTEM_FONTS | FONT_FALLBACK_WIN.keys() | GENERIC_FONT_MAP.keys()
-}
-
 # When the latin font is serif and no EA font is specified,
 # prefer SimSun (serif CJK) over Microsoft YaHei (sans-serif CJK).
 _SERIF_LATIN = {
     'Times New Roman', 'Georgia', 'Garamond', 'Palatino', 'Palatino Linotype',
     'Book Antiqua', 'Cambria', 'SimSun', 'Liberation Serif', 'DejaVu Serif',
 }
+
+# Resolve localized names and case before classifying scripts and applying Windows fallbacks.
+_FONT_CANONICAL_NAMES = {
+    name.casefold(): name
+    for name in EA_FONTS | SYSTEM_FONTS | _SERIF_LATIN | FONT_FALLBACK_WIN.keys() | GENERIC_FONT_MAP.keys()
+}
+_FONT_CANONICAL_NAMES.update({
+    '微软雅黑': 'Microsoft YaHei', '微軟雅黑': 'Microsoft YaHei',
+    '微软雅黑 light': 'Microsoft YaHei Light', '微軟雅黑 light': 'Microsoft YaHei Light',
+    '等线': 'DengXian', '等線': 'DengXian',
+    '等线 light': 'DengXian Light', '等線 light': 'DengXian Light',
+    '宋体': 'SimSun', '宋體': 'SimSun',
+    '新宋体': 'NSimSun', '新宋體': 'NSimSun',
+    '黑体': 'SimHei', '黑體': 'SimHei',
+    '楷体': 'KaiTi', '楷體': 'KaiTi',
+    '仿宋': 'FangSong',
+    '华文细黑': 'STXihei', '華文細黑': 'STXihei',
+    '华文中宋': 'STZhongsong', '華文中宋': 'STZhongsong',
+    '华文楷体': 'STKaiti', '華文楷體': 'STKaiti',
+    '华文仿宋': 'STFangsong', '華文仿宋': 'STFangsong',
+    '华文行楷': 'STXingkai', '華文行楷': 'STXingkai',
+    '华文新魏': 'STXinwei', '華文新魏': 'STXinwei',
+    '微软正黑体': 'Microsoft JhengHei', '微軟正黑體': 'Microsoft JhengHei',
+    '细明体': 'MingLiU', '細明體': 'MingLiU',
+    '新细明体': 'PMingLiU', '新細明體': 'PMingLiU',
+    '细明体 hkscs': 'MingLiU_HKSCS', '細明體 hkscs': 'MingLiU_HKSCS',
+    '标楷体': 'DFKai-SB', '標楷體': 'DFKai-SB',
+})
 
 # Common Office/OS faces accepted without a custom-font warning on their
 # corresponding target locale. Actual playback availability remains
@@ -2496,6 +2518,20 @@ def project_marker_errors(root: ET.Element) -> list[str]:
     return sorted(errors)
 
 
+def text_image_fill_pattern(pattern_id: str, mode: str, href: str) -> ET.Element:
+    """Build the unit-box preview shared by authored and imported text fills."""
+    pattern = ET.Element('pattern', {
+        'id': pattern_id, PROJECT_TEXT_IMAGE_FILL_ATTR: mode,
+        'patternUnits': 'objectBoundingBox', 'patternContentUnits': 'objectBoundingBox',
+        'width': '1', 'height': '1',
+    })
+    ET.SubElement(pattern, 'image', {
+        'x': '0', 'y': '0', 'width': '1', 'height': '1',
+        'href': href, 'preserveAspectRatio': 'none',
+    })
+    return pattern
+
+
 def resolve_project_text_image_fill(pattern: ET.Element) -> tuple[str, ET.Element]:
     """Resolve the controlled one-image pattern used for native text picture fills."""
     if _svg_element_tag(pattern) != 'pattern':
@@ -2597,7 +2633,7 @@ def project_paint_reference_errors(root: ET.Element) -> list[str]:
             elif property_name == 'fill' and elem_tag_lower in fill_shape_tags:
                 allowed_tags = ('lineargradient', 'radialgradient', 'pattern')
             elif property_name == 'stroke' and elem_tag_lower in stroke_shape_tags:
-                allowed_tags = ('lineargradient', 'radialgradient')
+                allowed_tags = ('lineargradient', 'radialgradient', 'pattern')
             elif property_name == 'fill' and elem_tag_lower in {'text', 'tspan'}:
                 target_tag = (_svg_element_tag(target) or str(target.tag)).lower()
                 if target_tag == 'pattern' and target.get(PROJECT_TEXT_IMAGE_FILL_ATTR) is not None:
@@ -2615,7 +2651,7 @@ def project_paint_reference_errors(root: ET.Element) -> list[str]:
                 and elem_tag_lower == 'g'
                 and not has_text_descendant
             ):
-                allowed_tags = ('lineargradient', 'radialgradient')
+                allowed_tags = ('lineargradient', 'radialgradient', 'pattern')
             else:
                 allowed_tags = ()
 
@@ -4026,6 +4062,15 @@ _FIXED_SPACE_EMS = {
 
 
 _UNDECOMPOSED_BASE_LETTERS = str.maketrans('đĐłŁøØħĦ', 'dDlLoOhH')
+_CYRILLIC_WIDE_UPPER = frozenset('ЖМФШЩЪЫЮ')
+_CYRILLIC_NARROW = frozenset('ІЇії')
+_CYRILLIC_WIDE_LOWER = frozenset('жмфшщыю')
+# Precomposed Unicode Roman numerals (U+2160-U+217F) render at >=1.0em in CJK
+# fallback fonts and up to ~1.7em for multi-glyph numerals (Ⅶ/Ⅷ/Ⅻ) in Times/Georgia.
+_ROMAN_NUMERAL_EMS: dict[str, float] = {
+    'Ⅲ': 1.05, 'Ⅳ': 1.10, 'Ⅵ': 1.10, 'Ⅶ': 1.42, 'Ⅷ': 1.74, 'Ⅸ': 1.10,
+    'Ⅺ': 1.10, 'Ⅻ': 1.42, 'ⅶ': 1.05, 'ⅷ': 1.30, 'ⅻ': 1.05,
+}
 
 
 def _base_letter(ch: str) -> str:
@@ -4050,6 +4095,25 @@ def _estimate_character_width(ch: str, font_size: float) -> float:
         return font_size * 0.3
     if ch in _FIXED_SPACE_EMS:
         return font_size * _FIXED_SPACE_EMS[ch]
+    code = ord(ch)
+    if 0x2100 <= code <= 0x214F:
+        # Letterlike math & technical symbols (ℱ, ℒ, ℝ, ℂ, ℃, ™) advance ~0.7-1.0em
+        # across serif and CJK fallback fonts.
+        return font_size
+    if 0x2160 <= code <= 0x217F:
+        return font_size * _ROMAN_NUMERAL_EMS.get(ch, 1.0)
+    if 0x0400 <= code <= 0x052F:
+        # Cyrillic glyphs sit outside the Latin advance table and run wider than
+        # 0.55em in Arial/Times (especially uppercase and wide letters like Ш/Ж/Ы/Ю).
+        if ch in _CYRILLIC_NARROW:
+            return font_size * 0.34
+        if ch in _CYRILLIC_WIDE_UPPER:
+            return font_size * 0.94
+        if ch.isupper():
+            return font_size * 0.72
+        if ch in _CYRILLIC_WIDE_LOWER:
+            return font_size * 0.76
+        return font_size * 0.58
     ch = _base_letter(ch)
     if ch in 'mMwWOQ%':
         return font_size * 0.75
@@ -4123,6 +4187,9 @@ def get_font_advances(
     style = 'bold' if bold else 'regular'
     if italic:
         style = 'bold-italic' if bold else 'italic'
+    elif family == 'arial black':
+        # Both upright weights use the same Black face and tabular digits.
+        style = 'regular'
     entry = _FONT_ADVANCES_CACHE.get(family, {}).get(style)
     return entry['advances'] if entry is not None else None
 

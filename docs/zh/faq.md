@@ -49,7 +49,19 @@ DOCX 转换会把内嵌图片素材抽取到配套素材目录，并写入图片
 
 ## Q: PPT Master 支持哪些 AI 工具？
 
-PPT Master 可以在任何能读取文件和执行命令、支持 Agent 的 AI 工具中运行——**Claude Code**（CLI / VS Code / JetBrains / Web）、**VS Code Copilot**、**Codex** 等均可使用。所选 host 负责自身的安装与鉴权；安装后的工作目录模型见[快速入门](./getting-started.md)。
+PPT Master 可以在任何能读取文件和执行命令、支持 Agent 的 AI 工具中运行——**Claude Code**（CLI / VS Code / JetBrains / Web）、**VS Code Copilot**、**Codex**、**DeepSeek Harness（DSH）** 等均可使用。所选 host 负责自身的安装与鉴权；安装后的工作目录模型见[快速入门](./getting-started.md)。
+
+## Q: 怎么在 DeepSeek Harness（DSH）这类桌面 / Web Agent 工具里使用 PPT Master？
+
+只要所使用的会话预设具备**本地文件读写**和**命令执行**能力（DSH 标准预设已内置），**无需安装第三方封装插件**，直接用原版仓库或官方技能包即可运行：
+
+| 使用方式 | 操作步骤 |
+|---|---|
+| **方式 1：直接使用已下载的完整仓库（最省心）** | 在 DSH 中「添加/打开工作区」，选中包含 `AGENTS.md` 与 `skills/` 的仓库根目录（如 `D:\ppt-master`），新建会话后让 AI 先读取 `AGENTS.md` 和 `skills/ppt-master/SKILL.md` 再按工作流生成。 |
+| **方式 2：保留完整仓库，并在任意工作区自动发现 Skill** | 在 DSH 的 Skill 文件系统设置中将 `<仓库根目录>/skills`（注意是 `skills` 目录本身，而不是仓库根或内层 `skills/ppt-master`）加入 `customSkillDirs`；或在 `~/.dsh/skills/ppt-master` 建立指向 `<仓库根目录>/skills/ppt-master` 的目录联接 / 软链接。 |
+| **方式 3：只使用官方 Release 纯技能包** | 从 [Releases](https://github.com/hugohe3/ppt-master/releases) 下载 `ppt-master-skill-*.zip`，将解压后内层完整的 `ppt-master/skills/ppt-master/` 目录复制到 `~/.dsh/skills/ppt-master/`（或 `~/.agents/skills/ppt-master/`），并在该目录下安装 `requirements.txt`。 |
+
+> **Python 解释器提示**：DSH Desktop 等桌面应用可能自带独立 Python。如果命令行验证通过但对话里报缺包，先在装好依赖的终端运行 `python -c "import sys; print(sys.executable)"`（macOS/Linux 用 `python3`），把输出的解释器完整路径直接告诉 AI 即可，无需重装环境。
 
 ## Q: 我下载过旧版本，怎么更新到最新版？
 
@@ -370,9 +382,9 @@ python3 skills/ppt-master/scripts/svg_to_pptx.py <project> -a auto --animation-t
 
 ## Q: 我已经有一份做好的 `.pptx`，能不能复用它的设计、只填新内容？
 
-可以——这就是 **Edit Native PPTX** 路线，独立于 Generate。把现成的 `.pptx` 连同素材（或一个主题）给 AI，说「套模板 / 把这些填回去」。它会把 deck 导入 `projects/` 下保留来源的 round-trip 工作区，把来源页面当作原生页面库，并在编辑选中内容前选择、重排、重复或省略页面。
+可以——明确要求死保原 PPT 外壳时，走保留来源的 **Edit Native PPTX**（`edit-native-pptx`）模式。把现成的 `.pptx` 连同具体新素材（若只有一个裸主题、没有事实内容，更适合走 Generate + `inspect-reference` 重画）给 AI，说「保留原模板外壳、把新内容填进去」。它会把 deck 导入 `projects/` 下隔离的 `--roundtrip` 工作区，把来源页面当作原生页面库，按需选页、重排、重复或省略并只编辑目标内容。
 
-未改的输出页面会被引用并逐字节恢复；在编辑过的页面上，未改对象恢复为原生形态，只有改过的对象会重建。`page_plan.json` 中有序的 `pages` 清单使用 `source_slide` 和可选的复制 `svg` 文件名选择、重排、重复或省略来源页面。讲稿、旁白、计时和转场都作为保留页面上的叠加内容。一份 deck 的页面结构本身承载着逻辑（总分、对比、递进），所以应挑选结构本就契合内容的页面，而不是硬塞进去。若源页面库缺少所需的新结构，请走普通 Generate，或先 Create Template、再从产出的工作区 Generate。完整步骤：[Edit Native PPTX 工作流](../../skills/ppt-master/workflows/edit-native-pptx.md)。
+未改的输出页面会被引用并逐字节恢复；在编辑过的页面上，未改对象恢复为原生形态，只有改过的对象会重建。`page_plan.json` 中有序的 `pages` 清单使用 `source_slide` 和可选的复制 `svg` 文件名选择、重排、重复或省略来源页面。讲稿、旁白、计时和转场都作为保留页面上的叠加内容。一份 deck 的页面结构本身承载着逻辑（总分、对比、递进），所以应挑选结构本就契合内容的页面，而不是硬塞进去。若源页面库缺少所需的新结构，请走普通 Generate，或先 Create Template、再从产出的工作区 Generate。完整步骤：[Edit Native PPTX 模式](../../skills/ppt-master/workflows/profiles/edit-native-pptx.md)。
 
 ---
 

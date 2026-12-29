@@ -82,6 +82,7 @@ from language_tags import language_uses_rtl, office_language_tag
 from hyperlink_contract import (
     HYPERLINK_REL_TYPE,
     SLIDE_JUMP_ACTION,
+    effective_top_level,
     trigger_shape_hyperlink_errors,
 )
 
@@ -549,8 +550,8 @@ def _trace_chrome_shape_ids(
     for event in trace.get("events", []):
         if event.get("decision") != "native":
             continue
-        if event.get("animation_override"):
-            # Explicitly animated chrome stays slide-local.
+        if event.get("animation_override") or event.get("identity_required"):
+            # Timing and Morph references need slide-local shapes.
             continue
         semantic_role = event.get("data-pptx-role")
         placeholder = event.get("data-pptx-placeholder")
@@ -614,8 +615,9 @@ def _roundtrip_morph_shape_ids(svg_path: Path, group_ids: set[str]) -> dict[tupl
         return {}
     root = ET.parse(svg_path).getroot()
     result: dict[tuple[str, str], int] = {}
+    units = [effective_top_level(child) for child in root]
     for group_id in sorted(group_ids):
-        groups = [node for node in root if node.tag == '{http://www.w3.org/2000/svg}g'
+        groups = [node for node in units if node.tag == '{http://www.w3.org/2000/svg}g'
                   and node.get('id') == group_id]
         shape_id = groups[0].get('data-pptx-shape-id', '') if len(groups) == 1 else ''
         if (not shape_id.isdecimal()
@@ -5931,6 +5933,8 @@ def _build_sequence_targets(
     stagger: float,
     mixed_animation_offset: int,
     animation_rng: random.Random,
+    *,
+    trigger_shape_ids: dict[str, int] | None = None,
 ) -> tuple[list[dict[str, Any]], int]:
     groups_value = slide_cfg.get('groups', {})
     if not isinstance(groups_value, dict):
@@ -5939,6 +5943,8 @@ def _build_sequence_targets(
     shape_ids_by_group = {
         svg_id: sid for sid, svg_id in anim_targets
     }
+    if trigger_shape_ids:
+        shape_ids_by_group.update(trigger_shape_ids)
     ordered = ordered_animation_effects(
         [group_id for _, group_id in anim_targets], slide_name, groups_cfg, animation,
     )
@@ -6764,6 +6770,7 @@ def create_pptx_with_native_svg(
     image_scale: float = 2.0,
     image_quality: int = 85,
     native_objects: bool = False,
+    native_expectations: list[dict] | None = None,
     conversion_trace_path: Path | None = None,
     dangerous_nonconforming_export: bool = False,
     doc_metadata: dict[str, Any] | None = None,
@@ -6850,6 +6857,7 @@ def create_pptx_with_native_svg(
         native_objects: Replace opt-in ``data-pptx-replace-with`` chart/table
             fallback groups with native PowerPoint Chart/Table objects. Formula
             markers remain intrinsically native; Chart/Table markers stay off otherwise.
+        native_expectations: Collect source data for native frames on public slides.
         conversion_trace_path: Optional JSON path for native conversion diagnostics.
         dangerous_nonconforming_export: Apply narrowly defined compatibility
             normalizations before strict SVG conversion. Actual contract,
@@ -7394,6 +7402,7 @@ def create_pptx_with_native_svg(
         for i, svg_path in enumerate(svg_files, 1):
             slide_num = i
             is_layout_definition = slide_num > public_slide_count
+            slide_expectations = [] if native_expectations is not None and not is_layout_definition else None
             progress_label = (
                 f"[Layout carrier {slide_num - public_slide_count}/"
                 f"{len(definition_svg_files)}]"
@@ -7694,9 +7703,7 @@ def create_pptx_with_native_svg(
                                     and trigger_shape.strip()
                                 ):
                                     trigger_group_ids.add(trigger_shape)
-                    explicit_animation_groups = frozenset(
-                        explicit_group_ids | trigger_group_ids
-                    )
+                    explicit_animation_groups = frozenset(explicit_group_ids)
                     if trigger_group_ids:
                         hyperlink_trigger_errors = trigger_shape_hyperlink_errors(
                             ET.parse(svg_path).getroot(),
@@ -7704,15 +7711,10 @@ def create_pptx_with_native_svg(
                         )
                         if hyperlink_trigger_errors:
                             raise ValueError('; '.join(hyperlink_trigger_errors))
-                    converter_group_overrides = (
-                        explicit_animation_groups
-                        | frozenset(
-                            morph_group_overrides_by_slide.get(
-                                svg_path.stem,
-                                set(),
-                            )
-                        )
-                    )
+                    morph_group_ids = morph_group_overrides_by_slide.get(svg_path.stem, set())
+                    target_ids_by_group: dict[str, list[int]] = {
+                        name: [] for name in trigger_group_ids | morph_group_ids
+                    }
                     (
                         slide_xml,
                         media_files_dict,
@@ -7732,8 +7734,10 @@ def create_pptx_with_native_svg(
                             image_scale=image_scale,
                             image_quality=image_quality,
                             native_objects=native_objects,
+                            native_expectations=slide_expectations,
                             package_parts=package_parts,
-                            animation_group_overrides=converter_group_overrides,
+                            animation_group_overrides=explicit_animation_groups,
+                            group_shape_ids=target_ids_by_group,
                             theme_font_spec=active_theme_font_spec,
                             theme_color_spec=active_theme_color_spec,
                             primary_language=primary_language,
@@ -7752,31 +7756,15 @@ def create_pptx_with_native_svg(
                             else structure_trace,
                         )
                     )
-                    morph_group_ids = morph_group_overrides_by_slide.get(
-                        svg_path.stem,
-                        set(),
-                    )
-                    if morph_group_ids:
-                        target_ids_by_group: dict[str, list[int]] = {}
-                        for shape_id, group_id in anim_targets:
-                            target_ids_by_group.setdefault(
-                                str(group_id),
-                                [],
-                            ).append(int(shape_id))
-                        for group_id in sorted(morph_group_ids):
-                            resolved_shape_ids = target_ids_by_group.get(
-                                group_id,
-                                [],
+                    for group_id, shape_ids in sorted(target_ids_by_group.items()):
+                        if len(shape_ids) != 1:
+                            kind = 'Morph target' if group_id in morph_group_ids else 'trigger_shape'
+                            raise ValueError(
+                                f'{kind} "{svg_path.stem}/{group_id}" must resolve to '
+                                'exactly one Slide-local PowerPoint shape'
                             )
-                            if len(resolved_shape_ids) != 1:
-                                raise ValueError(
-                                    f'Morph target "{svg_path.stem}/{group_id}" '
-                                    'must resolve to exactly one Slide-local '
-                                    'PowerPoint shape'
-                                )
-                            morph_shape_ids[
-                                (svg_path.stem, group_id)
-                            ] = resolved_shape_ids[0]
+                        if group_id in morph_group_ids:
+                            morph_shape_ids[(svg_path.stem, group_id)] = shape_ids[0]
                     # Order matters: OOXML schema requires <p:transition>
                     # to precede <p:timing> inside <p:sld>. Both use the same
                     # </p:sld> string-replace anchor, so transition must be
@@ -7831,6 +7819,7 @@ def create_pptx_with_native_svg(
                             slide_animation_stagger,
                             mixed_animation_offset,
                             animation_rng,
+                            trigger_shape_ids={name: target_ids_by_group[name][0] for name in trigger_group_ids},
                         )
                         seq_targets = _materialize_animation_sounds(
                             (
@@ -8053,6 +8042,8 @@ def create_pptx_with_native_svg(
                         slide_patch,
                         slide_conversion_trace,
                     )
+                    for entry in slide_expectations or ():
+                        entry["shape_id"] = overlay_shape_id_map.get(entry["shape_id"], entry["shape_id"])
                     for target in expected_animation_targets:
                         for field in ("shape_id", "trigger_shape_id"):
                             shape_id = target.get(field)
@@ -8073,6 +8064,11 @@ def create_pptx_with_native_svg(
                                 overlay_shape_id_map[shape_id]
                             )
 
+                if native_expectations is not None and slide_expectations:
+                    native_expectations.extend(
+                        dict(slide_index=slide_num, slide_name=svg_path.name, **entry)
+                        for entry in slide_expectations
+                    )
                 resolved_advance_after = slide_auto_advance
                 resolved_advance_on_click = True
                 if slide_patch is not None and not slide_patch.advance_changed:

@@ -69,11 +69,14 @@ from .text_properties import (
     resolve_project_letter_spacings,
 )
 from .utils import (
+    ANGLE_UNIT,
     EMU_PER_PX,
+    PROJECT_TEXT_IMAGE_FILL_ATTR,
     SVG_NS,
     _extract_inheritable_styles,
     _get_attr,
     _is_unit_axis_reflection,
+    _rotate_matrix,
     _xml_escape,
     accumulated_transform_matrix,
     is_picture_effect_carrier,
@@ -115,6 +118,7 @@ from .elements import (
     project_clip_path_errors,
     project_image_errors,
     project_nested_svg_crop_errors,
+    register_text_image_fill,
 )
 from ..animation_config import (
     anchor_wrapped_group,
@@ -141,6 +145,7 @@ from ..native_objects import (
 )
 from ..native_objects.formula import formula_fallback_xml
 from ..native_objects.inline_formula import wrap_inline_formula_shape
+from ..native_objects.marker_common import _apply_matrix_bbox
 from ..native_objects.marker_status import native_marker_status_errors
 from ..semantic_markers import is_static_page_frame
 
@@ -681,6 +686,38 @@ def _require_unchanged_preset_preview(group: ET.Element) -> None:
     )
 
 
+def _bind_text_images(group: ET.Element, xml: str, ctx: ConvertContext) -> str:
+    """Rebind only image patterns referenced by the fingerprinted visible runs."""
+    if PROJECT_TEXT_IMAGE_FILL_ATTR not in xml:
+        return xml
+    body = ET.fromstring(xml)
+    visible = {
+        node.get('fill') for node in group.iter()
+        if node.tag in {f'{{{SVG_NS}}}text', f'{{{SVG_NS}}}tspan'}
+    }
+    for fill in body.iter(f'{{{DRAWINGML_NS}}}blipFill'):
+        ref = fill.attrib.pop(PROJECT_TEXT_IMAGE_FILL_ATTR, None)
+        if ref is None:
+            continue
+        fill.attrib.pop('fill-opacity', None)
+        blip = fill.find('a:blip', NS)
+        pattern = ctx.defs.get(resolve_url_id(ref))
+        if ref not in visible or pattern is None or blip is None:
+            raise SvgNativeConversionError(
+                f'Cannot restore run picture fill {ref!r}. Restore its visible text pattern and image.'
+            )
+        mode, rid = register_text_image_fill(pattern, ctx)
+        blip.set(f'{{{NS["r"]}}}embed', rid)
+        if fill.find(f'a:{mode}', NS) is None:
+            for child in list(fill):
+                if child.tag in {f'{{{DRAWINGML_NS}}}tile', f'{{{DRAWINGML_NS}}}stretch'}:
+                    fill.remove(child)
+            fit = ET.SubElement(fill, f'{{{DRAWINGML_NS}}}{mode}')
+            if mode == 'stretch':
+                ET.SubElement(fit, f'{{{DRAWINGML_NS}}}fillRect')
+    return ET.tostring(body, encoding='unicode')
+
+
 def _decode_unchanged_txbody(
     group: ET.Element,
     metadata: ET.Element,
@@ -829,7 +866,7 @@ def _semantic_shape_text_body(
     if metadata is not None:
         preserved = _decode_unchanged_txbody(shape, metadata)
         if preserved is not None:
-            return preserved[0]
+            return _bind_text_images(shape, preserved[0], ctx)
     try:
         component = semantic_shape_text_component(shape)
     except ValueError as exc:
@@ -1225,6 +1262,19 @@ def _roundtrip_graphic_frame(
 # Group handling
 # ---------------------------------------------------------------------------
 
+_CNVPR_START_RE = re.compile(r'<(?:[\w.-]+:)?cNvPr\b')
+_CNVPR_ID_RE = re.compile(
+    r'''(?:\s+[\w:.-]+\s*=\s*(?:"[^"]*"|'[^']*'))*?\s+id\s*=\s*["'](\d+)["']'''
+)
+
+
+def _first_shape_id(xml: str) -> int | None:
+    """Read only the first cNvPr, skipping complete attributes before id."""
+    tag = _CNVPR_START_RE.search(xml)
+    match = _CNVPR_ID_RE.match(xml, tag.end()) if tag else None
+    return int(match.group(1)) if match else None
+
+
 def _set_first_cnvpr_descr(xml: str, description: str) -> str:
     """Replace or insert @descr on the first cNvPr tag regardless of attribute order."""
     def _rewrite_cnvpr(match: re.Match[str]) -> str:
@@ -1253,23 +1303,6 @@ def convert_g(elem: ET.Element, ctx: ConvertContext) -> ShapeResult | None:
     hidden_reason = svg_hidden_reason(elem, ctx.parent_by_id, preserve_native_carriers=True)
     if hidden_reason == 'display:none':
         return None
-    exact_graphic_frame = _roundtrip_graphic_frame(elem, ctx) if hidden_reason is None else None
-    if exact_graphic_frame is not None:
-        return exact_graphic_frame
-
-    transform = elem.get('transform', '')
-    native_subtree_active = _contains_enabled_native_replacement(elem, ctx)
-    if native_subtree_active:
-        dx, dy, sx, sy = native_marker_transform(transform)
-        angle_deg = 0.0
-    else:
-        dx, dy, sx, sy, angle_deg = parse_transform(transform)
-
-    filter_id = resolve_url_id(elem.get('filter', ''))
-    style_overrides = _extract_inheritable_styles(elem)
-    local_opacity = get_element_opacity(elem)
-    if local_opacity is None:
-        local_opacity = 1.0
 
     elem_id = usable_animation_group_id(elem.get('id'))
     semantic_role = elem.get('data-pptx-role')
@@ -1286,25 +1319,49 @@ def convert_g(elem: ET.Element, ctx: ConvertContext) -> ShapeResult | None:
     # automatic animation, but an explicit sidecar entry animates it: a
     # background field can pan, a cover band can slide. Only a structural
     # layer (master/layout) is beyond reach, because it is not on the slide.
-    should_animate_group = (
+    slide_group = (
         ctx.depth == 0
         and elem_id
-        and (not is_chrome or elem_id in ctx.animation_group_overrides)
         and elem.get('data-pptx-layer') is None
     )
+    should_animate_group = slide_group and (not is_chrome or elem_id in ctx.animation_group_overrides)
+    keep_group = should_animate_group or (slide_group and elem_id in ctx.identity_group_ids)
     description = shape_description_attr(elem)
+
+    def record_carrier(result: ShapeResult) -> None:
+        if should_animate_group and elem_id:
+            shape_id = _first_shape_id(result.xml)
+            if shape_id is not None:
+                ctx.anim_targets.append((shape_id, elem_id))
 
     def finish_carrier(result: ShapeResult) -> ShapeResult:
         """Keep the group's semantics on its single native replacement."""
-        if should_animate_group and elem_id:
-            shape_match = re.search(r'<p:cNvPr id="(\d+)"', result.xml)
-            if shape_match:
-                ctx.anim_targets.append((int(shape_match.group(1)), elem_id))
+        record_carrier(result)
         if description:
             # Only the first cNvPr belongs to the replacement itself. A
             # picture-effect carrier and its image share this single owner.
             result.xml = _set_first_cnvpr_descr(result.xml, description)
         return result
+
+    exact_graphic_frame = _roundtrip_graphic_frame(elem, ctx) if hidden_reason is None else None
+    if exact_graphic_frame is not None:
+        # Its description is already restored on the source frame.
+        record_carrier(exact_graphic_frame)
+        return exact_graphic_frame
+
+    transform = elem.get('transform', '')
+    native_subtree_active = _contains_enabled_native_replacement(elem, ctx)
+    if native_subtree_active:
+        dx, dy, sx, sy = native_marker_transform(transform)
+        angle_deg = 0.0
+    else:
+        dx, dy, sx, sy, angle_deg = parse_transform(transform)
+
+    filter_id = resolve_url_id(elem.get('filter', ''))
+    style_overrides = _extract_inheritable_styles(elem)
+    local_opacity = get_element_opacity(elem)
+    if local_opacity is None:
+        local_opacity = 1.0
 
     visual_children = [
         child for child in elem
@@ -1342,7 +1399,8 @@ def convert_g(elem: ET.Element, ctx: ConvertContext) -> ShapeResult | None:
     # below instead.
     rotate_pivot = _extract_rotate_pivot(transform) if not matrix_supported else None
     if rotate_pivot is not None:
-        angle_deg = parse_transform_operations(transform)[0][1][0]
+        # Preserve the sign at a half turn while keeping rot within ST_Angle.
+        angle_deg = math.fmod(parse_transform_operations(transform)[0][1][0], 360.0)
     if matrix_supported:
         child_ctx = ctx.child(
             0, 0, 1.0, 1.0,
@@ -1427,7 +1485,7 @@ def convert_g(elem: ET.Element, ctx: ConvertContext) -> ShapeResult | None:
             )
         restored = _append_shape_text(
             geometry_result,
-            native_text,
+            _bind_text_images(elem, native_text, ctx),
         )
         restored = _restore_placeholder_sp_pr(restored, elem)
         if _txbody_has_office_math(native_text):
@@ -1472,7 +1530,7 @@ def convert_g(elem: ET.Element, ctx: ConvertContext) -> ShapeResult | None:
         and (matrix_supported or not angle_deg)
         and not explicit_native_group
         and (
-            (not should_animate_group and not description)
+            (not keep_group and not description)
             or logical_native_shape_group
             or logical_picture_effect_group
         )
@@ -1553,10 +1611,15 @@ def convert_g(elem: ET.Element, ctx: ConvertContext) -> ShapeResult | None:
             matrix=accumulated_transform_matrix(elem, ctx.parent_by_id),
         )
 
-    rot_emu = 0 if matrix_supported else int(angle_deg * 60000)
+    rot_emu = 0 if matrix_supported else int(angle_deg * ANGLE_UNIT)
     rot_attr = f' rot="{rot_emu}"' if rot_emu else ''
     validate_ooxml_xfrm(off_x, off_y, group_w, group_h)
     validate_ooxml_xfrm(group_x, group_y, group_w, group_h)
+    # A parent encloses the displayed group, not its unrotated child coordinate space.
+    bounds = (off_x, off_y, off_x + group_w, off_y + group_h)
+    if rot_emu:
+        rotation = _rotate_matrix(rot_emu / ANGLE_UNIT, off_x + group_w / 2, off_y + group_h / 2)
+        bounds = tuple(round(v) for v in _apply_matrix_bbox(bounds, rotation))
 
     return ShapeResult(xml=f'''<p:grpSp>
 <p:nvGrpSpPr>
@@ -1574,7 +1637,7 @@ def convert_g(elem: ET.Element, ctx: ConvertContext) -> ShapeResult | None:
 {group_effect}
 </p:grpSpPr>
 {shapes_xml}
-</p:grpSp>''', bounds_emu=(group_x, group_y, group_x + group_w, group_y + group_h))
+</p:grpSp>''', bounds_emu=bounds)
 
 
 def convert_a(elem: ET.Element, ctx: ConvertContext) -> ShapeResult | None:
@@ -1933,13 +1996,14 @@ def collect_hidden_visuals(root: ET.Element) -> list[tuple[ET.Element, str]]:
 def convert_element(elem: ET.Element, ctx: ConvertContext) -> ShapeResult | None:
     """Dispatch an SVG element to the appropriate converter."""
     tag = elem.tag.replace(f'{{{SVG_NS}}}', '')
-    elem_id = elem.get('id')
+    unit = effective_top_level(elem)
+    elem_id = unit.get('id')
 
     def trace(decision: str, **metadata: Any) -> None:
         if ctx.trace_events is None:
             return
         event: dict[str, Any] = {
-            'tag': tag,
+            'tag': _local_tag(unit),
             'decision': decision,
         }
         if elem_id:
@@ -1959,12 +2023,12 @@ def convert_element(elem: ET.Element, ctx: ConvertContext) -> ShapeResult | None
             'data-pptx-idx',
             'data-pptx-role',
         ):
-            value = elem.get(attr)
+            value = unit.get(attr)
             if value is not None:
                 event[attr] = value
         adjustments = {
             attr[len('data-pptx-av-'):]: value
-            for attr, value in elem.attrib.items()
+            for attr, value in unit.attrib.items()
             if attr.startswith('data-pptx-av-')
         }
         if adjustments:
@@ -1978,6 +2042,8 @@ def convert_element(elem: ET.Element, ctx: ConvertContext) -> ShapeResult | None
             # Chrome promotion into layouts/masters must leave an explicitly
             # animated group on its slide.
             event['animation_override'] = True
+        if ctx.depth == 0 and elem_id in ctx.identity_group_ids:
+            event['identity_required'] = True
         ctx.trace_events.append(event)
 
     if elem.get('data-pptx-part') == 'geometry-detail':
@@ -2005,13 +2071,13 @@ def convert_element(elem: ET.Element, ctx: ConvertContext) -> ShapeResult | None
             label = f'<{tag} id="{elem_id}">' if elem_id else f'<{tag}>'
             raise SvgNativeConversionError(f'Failed to convert {label}: {e}') from e
         if result:
-            shape_match = re.search(r'<p:cNvPr id="(\d+)"', result.xml)
+            shape_id = _first_shape_id(result.xml)
             metadata: dict[str, Any] = {}
-            if shape_match:
-                metadata['shape_id'] = int(shape_match.group(1))
+            if shape_id is not None:
+                metadata['shape_id'] = shape_id
             if result.bounds_emu is not None:
                 metadata['bounds_emu'] = list(result.bounds_emu)
-            metadata.update(_geometry_trace_metadata(elem, result))
+            metadata.update(_geometry_trace_metadata(unit, result))
             trace('native', **metadata)
         else:
             trace('skip', reason='empty-or-non-rendering')
@@ -2093,7 +2159,9 @@ def convert_svg_to_slide_shapes(
     image_scale: float = 2.0,
     image_quality: int = 85,
     native_objects: bool = False,
+    native_expectations: list[dict] | None = None,
     animation_group_overrides: frozenset[str] | None = None,
+    group_shape_ids: dict[str, list[int]] | None = None,
     theme_font_spec: ThemeFontSpec | None = None,
     theme_color_spec: ThemeColorSpec | None = None,
     primary_language: str | None = None,
@@ -2131,9 +2199,11 @@ def convert_svg_to_slide_shapes(
         native_objects: Convert opt-in ``data-pptx-replace-with`` chart/table
             markers to native PowerPoint Chart/Table objects. Formula markers
             remain intrinsically native; Chart/Table markers stay off otherwise.
-        animation_group_overrides: Explicit top-level SVG group ids from
-            ``animations.json`` that override the legacy chrome-name fallback.
-            Explicit structural layer/role/placeholder markers remain excluded.
+        native_expectations: Optional output list for the slide's native source data.
+        animation_group_overrides: Explicit animation targets that override chrome exclusions.
+        group_shape_ids: Append the slide-local shape IDs of requested groups to
+            their lists, independently of eligibility for automatic animation.
+            Structural layers remain excluded.
         theme_font_spec: Optional major/minor theme-font contract. Matching SVG
             families emit DrawingML theme tokens instead of fixed typefaces.
         theme_color_spec: Optional context-aware theme-color contract. Exact
@@ -2512,7 +2582,9 @@ def convert_svg_to_slide_shapes(
         image_scale=image_scale,
         image_quality=image_quality,
         native_objects_enabled=native_objects,
+        native_expectations=native_expectations,
         animation_group_overrides=animation_group_overrides or frozenset(),
+        identity_group_ids=frozenset(group_shape_ids or ()),
         trace_events=trace_events,
         theme_font_spec=theme_font_spec,
         theme_color_spec=theme_color_spec,
@@ -2562,13 +2634,16 @@ def convert_svg_to_slide_shapes(
         if result:
             shapes.append(result.xml)
             converted += 1
-            m = re.search(r'<p:cNvPr id="(\d+)"', result.xml)
+            shape_id = _first_shape_id(result.xml)
             unit = effective_top_level(child)
             elem_id = unit.get('id')
             role = unit.get('data-pptx-role')
             placeholder = unit.get('data-pptx-placeholder')
             has_explicit_semantics = role is not None or placeholder is not None
             structurally_static = unit.get('data-pptx-layer') is not None
+            if (shape_id is not None and not structurally_static and _local_tag(unit) == 'g'
+                    and group_shape_ids is not None and elem_id in group_shape_ids):
+                group_shape_ids[elem_id].append(shape_id)
             legacy_chrome = (
                 is_static_page_frame(role, placeholder)
                 if has_explicit_semantics
@@ -2579,11 +2654,11 @@ def convert_svg_to_slide_shapes(
                 and elem_id in ctx.animation_group_overrides
             )
             if (
-                m
+                shape_id is not None
                 and not structurally_static
                 and (not legacy_chrome or explicit_legacy_override)
             ):
-                fallback_targets.append((int(m.group(1)), elem_id or tag))
+                fallback_targets.append((shape_id, elem_id or tag))
         else:
             if tag not in _NON_VISUAL_TAGS:
                 skipped += 1
